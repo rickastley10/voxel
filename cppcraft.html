@@ -1,0 +1,935 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#182734">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>cppcraft Legacy</title>
+<style>
+html,body{background:#182734;color:#fff;overflow:hidden;width:100%;height:100%;margin:0;font:16px monospace;touch-action:none;-ms-touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+canvas{position:absolute;top:0;left:0;width:100%;height:100%;display:block;image-rendering:optimizeSpeed;image-rendering:-moz-crisp-edges;image-rendering:pixelated;touch-action:none;-ms-touch-action:none;-webkit-tap-highlight-color:transparent}
+#hud{outline:0}#msg{position:absolute;left:10%;width:80%;top:45%;text-align:center}input{display:none}
+</style></head><body>
+<canvas id="game"></canvas><canvas id="hud" tabindex="0" aria-label="cppcraft Legacy. Enter to play. Escape for the menu. E opens the inventory."></canvas>
+<div id="msg">Loading cppcraft Legacy...<noscript>Enable JavaScript to play.</noscript></div>
+<input type="file" id="import">
+<script>
+/* cppcraft Legacy - offline browser edition. No libraries or remote assets.
+   The world byte layout matches the desktop edition: x, z, y (y fastest). */
+(function(){
+'use strict';
+var D=document,W=window,view=D.getElementById('game'),ui=D.getElementById('hud'),msg=D.getElementById('msg'),file=D.getElementById('import');
+if(!view.getContext || !W.Uint8Array || !W.Uint32Array || !W.atob || !W.btoa || !W.JSON){msg.innerHTML='This game needs Canvas 2D and JavaScript typed arrays.';return;}
+var c=view.getContext('2d'),g=ui.getContext('2d');
+if(!c || !g){msg.innerHTML='Canvas 2D is unavailable.';return;}
+var M=Math,abs=M.abs,floor=M.floor,max=M.max,min=M.min,sin=M.sin,cos=M.cos,sqrt=M.sqrt,round=M.round;
+function clamp(x,l,h){return min(h,max(l,x));}
+function time(){return W.performance&&W.performance.now?W.performance.now():+new Date();}
+var tiles=[[0, 0, 0, "Air"], [3, 0, 2, "Grass"], [1, 1, 1, "Stone"], [2, 2, 2, "Earth"], [4, 4, 4, "Planks"], [7, 7, 7, "Brick"], [20, 21, 21, "Log"], [22, 22, 22, "Leaves"], [18, 18, 18, "Sand"], [49, 49, 49, "Glass"], [16, 16, 16, "Cobble"], [36, 36, 36, "Mossy stone"], [19, 19, 19, "Gravel"], [35, 4, 4, "Bookshelf"], [37, 37, 37, "Obsidian"], [40, 24, 56, "Gold"], [39, 23, 55, "Iron"], [48, 48, 48, "Sponge"], [5, 6, 6, "Stone tile"], [64, 64, 64, "Red"], [65, 65, 65, "Orange"], [66, 66, 66, "Yellow"], [67, 67, 67, "Lime"], [69, 69, 69, "Teal"], [71, 71, 71, "Blue"], [73, 73, 73, "Purple"], [75, 75, 75, "Pink"], [79, 79, 79, "White"], [14, 14, 14, "Water"], [17, 17, 17, "Bedrock"]],lookup=[0, 1, 2, 3, 4, 5, 6, 7, 0, 0, 0, 0, 0, 0, 8, 0, 9, 10, 11, 12, 13, 14, 15, 16, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 18, 19, 20, 0, 21, 22, 0, 0, 0, 0, 0, 0, 0, 23, 24, 0, 0, 0, 0, 0, 25, 26, 0, 0, 0, 0, 0, 0, 0, 27, 28, 29, 30, 0, 31, 0, 32, 0, 33, 0, 34, 0, 0, 0, 35],raw=atob('/3GtR/95tU//aaU+/2ijPf9qpkD/ca1H/2OfOf9qpkD/e7dR/3OvSf9tqUP/balD/1+bNf9jnzn/V5Mt/3ShVP9xrUf/c69J/4K+WP95tU//ebVP/2qmQP9qpkD/W5cw/2WhO/+Gwlz/jclj/3axS/9loTv/ca1H/2+qRP94pFj/iMRe/5PPaP+Py2X/Yp43/2qmQP9koDr/cKxF/2qmQP92sUv/hL9Z/4/LZf+RzWf/dLBK/1SQKf9ppT7/nsp+/1eTLf9loTv/aqZA/4G9V/9wrEX/c69J/2GcNv9koDr/ZKA6/2yoQv9zr0n/cq5I/22pQ/9rp0H/d7NM/2qWSv+LxmD/ZqI8/4K+WP9injf/iMRe/43JY/9tqUP/j8tl/5jUbv9RjSf/Y585/4fDXf+OymT/ZqI8/2aiPP9+ql3/erZQ/3OvSf9cmDL/i8Zg/2mlPv97t1H/drFL/324Uv9tqUP/drFL/22pQ/9mojz/Xpo0/3CsRf93s0z/f6tf/1+bNf9+ulP/h8Nd/3CsRf95tU//ZqI8/2yoQv9mojz/aKM9/2qmQP+Py2P/jclh/22qQf+IxFz/erZO/4GuX/94tE7/aKM9/4XBWv9xrUf/aqZA/2aiPP+Gwlz/ZKA6/3u3Uf+MyGH/aKQ7/2GdNP9tqkH/frpR/2SgOP+Kt2j/XZkz/366U/+U0Gr/hsJc/4zIYf9mojz/kM1k/3u4T/+X1Gv/kM1k/2ajOv90sUj/aaU8/2+rQv9hnTT/Z5RF/3q2UP9alS//kc1n/3GtR/9qpkD/fbhS/4bCWv9mozr/aKQ7/3CsQ/95tU3/i8de/3u4T/+IxFz/cq5G/3GdT/+FwVr/fbhS/3u3Uf+FwVr/aKM9/5fTbf94tEz/drJJ/6HddP9UkCf/jMhd/2WiN/9zsEX/b6tA/2mlOv9+q1n/aaU+/4zIYf9ooz3/h8Nd/3q2UP9fmzX/ebVN/3CsQ/92skn/ca1F/2+rQP9cmS7/Xpsw/2WiN/9dmi//cZ5N/5XRa/95tU//Yp43/2yoQv+Ev1n/ca1H/2SgOP9lojn/T4sj/3KuRv9rqD3/Y6A1/4XBVv+Lx1z/XZov/26bSv+c2HL/hL9Z/16aNP9RjSf/XZkz/2GcNv9jnzf/mtZt/4XBWP+j33f/i8dc/3+8Uf9/vFH/aqc8/4XBVv+ey3r/erZQ/3+7Vf9rp0H/WJQu/5bSbP+Ev1n/frpR/3KuRv9fnDP/d7NK/3SxRv9injP/icZb/3q3TP9lojf/hrNi/3ShVP+ItGj/eaVZ/1yIPP+Oum7/hbFk/3uoW/+YxXb/cp9Q/6TRgv9kkUD/bZpJ/26bSv96p1b/cJ1L/4anav95iW3/fYB9/2xva/9zdnL/b3Jv/32Aff+HiYb/hYiF/2NlYv+Ljov/e357/3R3dP95e3j/eXt4/21wbf+FfnX/cIBk/4KFgv+Xmpf/i46L/4qNiv+Ljov/i46L/4qNiv90d3T/kJOQ/4+Sjv+Ljov/cnRx/4KFgv92eXb/fndu/3ODZ/9maWb/cXNw/3N2cv9oa2j/eHp3/3h6d/9oa2j/lZeU/2psaf+Agn//dHd0/3x/fP+Mj4z/gYSA/4mBeP94iGz/iYyJ/3x/fP99gH3/fYB9/2xva/91eHX/k5aT/3p9ef+DhoP/fYB9/3N2cv90d3T/dHd0/2hraP+BeXD/d4dr/5SUkv+QkY7/eHh2/3R1cv92dnT/eXl3/3p7eP95e3r/dXh3/4iKif+HiYj/jpCP/4yPjv+ChIT/bmZe/29/Y/95eXf/gYJ//4KDgP9/f33/e3x5/3Z2dP9xcW//gYOC/2hrav95e3r/gYOC/2psa/90dnb/a21s/4N7df+OnoL/goOA/4KDgP9+fnz/e3x5/4CAfv+GhoT/i4uJ/4GDgv94enn/gIKB/3l7ev+RlJP/kZST/5GUk/9yaWP/d4dr/4GCf/+Bgn//dHVy/3Z2dP90dXL/cnJw/3Bwbv9zdXT/YWRj/3Fzcv96fHv/bW9v/3l7ev96fHv/hn54/3mGa/+KiIb/i4mH/2xqaP+Kh4j/e3h5/3l5ef+IiIj/fn5+/42Njf+TlpX/kZST/4+Rkv+Ji43/kpSW/5GJgv95hmv/e3l3/2xqaP98enj/fnx9/3d1dv92dnb/fX19/2lpaf92dnb/enx7/3V4d/9oamz/cXN0/4mLjf+Lg33/eYZr/4F+ff+SkI7/fHp4/3p3eP+SkJD/kJCQ/3h4eP9ra2v/fX19/4iKif+Ji4v/ioyO/3l7fP+AgoP/hHx2/2h2Wv+CgH7/g4F//3x6eP9/fX7/fXt7/3t7e/9+fn7/jo6O/5CQkP+HiYj/eXt6/3p8ff+MjpD/j5GS/2lhW/92hGj/c3Fv/4OBf/93dXT/dXJz/3Nwcf94dnf/end4/5KRlP+OjpD/bnBy/29xc/9xc3T/cnR1/3R2eP9+dnD/fIpu/5WTkv98enj/joyL/21qa/98eXr/gX5//3Z0dP9xcXP/dHR2/2xub/9vcXP/eHp7/36Bgv+Ji43/mJCJ/3uIbf+Bfn3/hIKA/4KAfv9+fH3/fHl6/3d1dv90cXL/hoaI/4WEh/+MjpD/ioyO/3p8ff95e3z/eHp7/393cf9wemT/c3Fv/3h2df91c3H/aGZm/4WDhP+Miov/end4/4GBg/90dHb/gICC/3Nzdf9xcXP/dnV4/318f/+JgXr/pIhy/41mSv+Sa0//gFk9/3ZPM/+1jnL/mnNX/5VuUv99Vjr/gFk9/2xGKv9+Vzv/gVs//6iBZf95Ujf/nY1h/3JWQP+OZ0v/Yjsf/3lSN/92TzP/jWZK/554XP9lPyP/fVY6/6uEaf+Zclb/e1U5/31WOv+OZ0v/WzQY/1A7Ev+yloD/eVI3/39YPP9dNhv/qIFl/4RdQf93UDT/gFk9/6iBZf9+Vzv/flc5/3tVN/9kPiD/Z0Ai/7GLbP91WTX/hGhR/49pTf+lf2P/d1A0/5NsUP9hOh7/d1A0/6yGav+HYET/k2xQ/3dQMv+ac1X/f1k6/6+Iav+WcFL/b08v/5N3YP92TzP/lG1R/66Ha/9iOx//l3FV/4FbP/9+Vzv/mXJW/2hBJf9+Vzv/i2RI/3pUOP+MZUn/a0Qp/35cP/9wUz//Xjgc/4xlSf+Sa0//eVI3/4tkSP9pQib/VzEV/2pDJ/94UTX/cksw/2U/I/96VDj/d1A0/4FbP/+jgWT/qIt3/2I7H/97VTn/elQ4/6N8YP93UDT/dk8z/66Ha/+viGz/glxA/6iBY/+xi2z/eVM0/5RuT/9+VTj/nHZX/6OHc/93UDT/s41x/6uEaf+JY0f/kGpO/35XO/9+Vzv/lnBU/2Q9Iv+WcFL/kGpM/3ZPMf9/WTr/nnVX/4ljRf+KbVn/fVY6/3lSN/+IYkb/dk8z/5RtUf97VTn/Xjgc/3dQNP+Sa0//lW5S/39YPP95Ujf/f1g8/1w1Gf+BWz//hmlW/4ZfQ/9lPyP/glxA/4JcQP9pQib/Xjgc/4FbP/9+Vzv/gVs//31WOv9+Vzv/s41x/7CJbf+CXED/lW5S/4FlT/+OaEn/f1k6/6mDZP+viGr/d1Ay/6qEZf+Ubk//YDkb/6iBY/+qhGX/f1k6/5NsTv+PaUv/pH5g/4FbPf+Ha1X/gFo7/4RdP/+ZclT/m3VW/6mDZP94UjP/jmhJ/4hiRP+PaUv/i2RG/3hSM/9oQSP/lW9Q/39ZOv9aMxX/bVA6/144Gv+ac1X/f1k6/41nSP+ZclT/rodp/35XOf9+Vzn/fVY4/4FbPf+AWjv/hmBB/35XOf+ngGL/qoRl/3dbRP+WcFL/eFIz/3lTNP+BWz3/elQ2/5dxU/+HYUL/hF0//1kyFP+rhWf/XDYX/3dQMv+wimv/i2RG/41nSP+Oclr/fVc2/2tFJP+wimn/eVMy/144GP9wSin/YDoZ/3lTMv9/WTj/gVs7/2M9HP99Vzb/dE8u/5BqSv+OaEn/iHRZ/29TL/+mimb/jm9M/4xtSv+DZUL/nX5b/4hpRv+PcE3/iWtH/3tdOf92VzT/j3BN/4xtSv9zVDH/YkMi/4moXP94q0//fqxR/3KfRP91oUf/eahN/3GjR/9uoUT/hrpb/32xUP9vpkL/a6c//2+wRP9aoTD/SJIe/3+yS/+Jm1j/eZ9O/4qxX/+EqFf/jrJi/zRXB/+ApVL/b5ZA/2yWPP+VwmX/lcRn/4W0Vv9tnkD/b6NC/2adO/96nEb/qaNz/0NPFv+sv4L/eI5Q/3+VV/88TxD/kJtc/0lWEv+Lolj/n7tt/5y2af+ov3f/QVQT/3SHSP97jFD/SEwW/1tII/91bET/TEoe/09QIv+bnG7/TUwd/1JKG/9STBr/f4ZN/0hSGP+Kj1f/TU8a/2dkNf9HPhP/V0sk/2pXMP+Qelj/aFQy/4lxUP+mi2v/Ykcn/5V9XP9oVDL/b2A+/01AIP9YSCn/WUcp/3pjRP9wVTX/kHFQ/2RDIf9xUSj/b1Q0/1Y8HP+HZkj/kGpO/3lSN/+ObE//XEEk/1E4HP9aPCT/fl1I/3JPO/9fOiT/gVpB/3dOM/9/Vzn/p4Fc/62La/9cPRz/d1g1/3RWMv+dflv/els4/3hUMv+shmb/sYZp/4NVO/+tfmf/qX1l/4JYQP+UalT/gVpD/5l1WP+rhWf/dVIw/62PbP+liWX/h2pG/5BuTP96VTL/fFIw/5prTf9tPSL/mmpR/51vVv+AVDz/flY//41nUv+ObE//lG1R/3pUNv96Vjf/jmpL/3FNLv+UcFD/gVs9/2A3Gv97UjT/kGdL/5FoTf96UDX/eE80/3dQNv9hOiD/eVU0/4xlSf+PaU3/Yjsf/35XO/96VDj/Z0Ak/144HP99Vjr/flc7/4FbP/9+Vzv/flc7/7WOcv+viGz/hV5C/4djQv+VblL/lnBU/3hRNf+ngGT/r4hs/31WOv+zjXH/l3FV/2A5Hf+rhGn/tY5y/4FbP/+Sa03/j2lL/554Wv98WTf/mnNX/4ZfQ/+BWz//i2RI/5dxVf+rhGn/flc7/49pTf+IYkb/l3FV/5lyVv+AWT3/Xjga/5VvUP90TjD/YD0b/4RdQf9jPCD/mXJW/3pUOP+bdFj/j2lN/7ONcf9+Vzv/d1A0/39YPP96VDj/elQ4/4BZPf+HYET/q4Rp/62KZv+CXED/k2xQ/35XO/9+Vzv/XTYb/35XO/+Qak7/lW5S/4ZfQ/9jPCD/rodr/144HP99Vjr/q4Vn/5lyVP+NaUX/lW5S/4RdQf9pQib/sIlt/3dQNP9lPyP/flc7/2Q9Iv92TzP/hV5C/39ZOv9gORv/e1U3/3hSMf+TbUz/mndT/4pqUf90Uz//poVx/4RmUP+Ka1b/dlhC/5l7Zf+LbVf/kHFc/5J0Xv98Xkb/eFdA/45uVP+Pb1X/e1tC/1k8H/+kpFv/nYRK/5+GTf+jilD/qIxU/7SZYP+3nGP/rZJZ/6eJUf+vkVn/tphg/7WXX/+0lF3/wqJr/7WVXv+gil//qKNj/6uRXP+rkVz/e2Et/6mNWf+qjlr/pIhU/5t/S/+mh1T/nH5L/5+ATf+sjVr/n35M/6eHVP+9nWr/oopl/6+db/+2m3D/kndM/5h9Uv+jhVv/o4Vb/6mLYf+ylWr/tJRq/72dc/+7m3H/ro5k/4BdNf+2lGv/s5Fo/5mBYv9nTiT/blMo/21SJ/99XzX/g2Y8/3dZL/90Vyz/fmA2/39fNv92Viz/cFAn/3FRKP9uTCP/ck8n/39cM/9yWjn/tZZj/52CS/+fhE3/noNM/5x+Sf+2mGL/rJFa/6SJUv+3mWT/pohS/6OFUP99Xyn/tJRf/7SUX/+0lF//rJVt/6GBTv+miFD/hWkx/7GWXf+4m2P/t5pi/7meZf+ih07/sZRc/66QWP+4m2P/sJNb/6GBSv+hgUr/oYFK/5mDWP+sjGL/up5s/7eaaf+xlWP/vZ5t/7KUY/+0mGb/popY/55/Tv+ae0r/f2Ix/7iaaf+8nWz/vJ1s/7ydbP+1nnr/fFwy/3hbLP9vUiP/ak0e/3JTJf93WCr/bE8g/3tfL/+DZDX/dlco/29SI/9qTR7/d1gq/3dYLP93WCz/b1k4/7mabP+5m2b/uZtm/7mbZv+3mWb/g2Qx/6WGU//Co3D/vqFw/62RX/+pjFv/qo5c/76hcP+7n2//sZRl/56IZP+jhFb/o4VS/6OFUv+jhVL/oYNP/7eZZv+1lmP/rY5b/52BT/+qjlz/oYRT/35hMP+wk2L/n4NR/5h8Sv+Ygl7/sZFs/7CSav+wkmr/sJJo/7mccf++oXT/oYNX/6KFWP+fg1P/oIZW/6eNXf+mjFz/p41d/7KXZ/+vlWX/nIlk/3xbNP96XTL/el0y/3pdMv9zVin/bE8i/2pNIP94Wyz/el8v/3ZcLP95Xi7/dVsr/3NYKP9vVSf/cFYo/3BcOv/ApHL/s5pi/7WcZf+2nWb/vKNs/5yCS/+1nGX/lXtG/52DTv+ehE//mIBL/5mBTv+qkmP/emI2/72keP+mlXT/sJNi/6WMUv99ZCv/tZxj/6+WX/+3nmf/tp1m/5yCTf+7oW3/p45Z/66WY/+ZgVD/o4tc/52FWf+chFj/opBv/7qfc/+ymmz/m4NU/5h/Uf+hiVr/tJtt/62UZv+dhVX/t59u/7efbv+iiln/o4tc/7GYbP+wl23/tJpx/62bff9vVTL/eWE8/3VeNv93XTb/bVMs/2hOJ/9xWC7/bVMq/3deNP9wVyv/eF8z/3BXLf9ZQBb/b1Ys/25VK/9zYED/z8i4/8THxP/CxcL/wMK//8jKyf/Iysn/ycvL/8nLy//Jy83/ycvN/8rMzv/KzM7/xMPG/8bGyP/IyMr/qair/9HKvP+kp6P/tLe0/7GzsP+vsrH/r7Kx/66xsP+tr6//rK6w/6utrv+qrK3/qqyt/56eoP+hoKP/o6Ol/4SDhv/Px7z/nqGd/6irqP+hpKH/oKOi/6Cjov+hpKP/o6Wk/6Smp/+lp6n/pqiq/6aoqv+qqqz/ra2w/6+usf+QkJL/yMC1/7W4tf+mqab/nJ6d/6Smpf+kpqX/pKal/6OlpP+jpab/oaOl/6Gjpf+ho6X/oaCj/6Skpv+lpaf/h4eJ/8/Iuv+tr6//qqyr/6Gko/+ho6X/oaOl/6OlpP+kpqX/qKeq/6moq/+qqqz/qqqs/6qqrP+zs7X/srK0/3p6fP/Qybv/rrGw/6utrP+jpaT/pKan/6Smp/+lp6f/paen/6inqv+op6r/qair/6moq/+npqn/qqqs/5eXmf+Ghoj/zsa7/6yurf+qrKv/oKOi/6Wnqf+lp6n/paen/6Wnp/+lpaf/paWn/6Wlpf+lpaX/sLCw/6ioqP+qqqr/cnJy/6eilv+HiYj/g4aF/3t9ff+Bg4T/gYOE/4GDgv9+gYD/f3+B/359gP9+fn7/f39//4GBgf+AgID/hISE/39/f//Oyb3/zc/Q/9LU1v+5u7z/y8rN/8vKzf/Lys3/y8rN/8zMzP/Ly8v/yMjI/8fHx//Hx8f/wMDA/8XFxf+0tLT/z8q+/6Gjpf+eoKL/pKan/6Ojpf+jo6X/o6Ol/6Ojpf+jo6P/oqKi/6Ghof+hoaH/paWl/6emp/+qqqr/i4uL/8jEuP+nqav/pKan/52foP+trbD/ra2w/62tsP+trbD/oKCg/6emp/+ys7D/ubq3/62trf+srKz/paWl/4GBgf/BvLP/oKKk/6aoqv+srrD/qqqs/6qqrP+qqqz/qqqs/7Gxsf+srKz/paaj/6Ghn/+oqKj/sbGx/62trf9/f3//zci+/6Slqf+ho6f/oaOn/6Khpv+rqq//rKyu/6Ojpf+zsLH/rqys/6elo/+ioJ//oqCh/6imp/+sqar/i4mJ/9HLxP+oqq7/pqis/6Wnq/+cm6D/paWp/6inqv+hoKP/oqCh/6Wio/+npaP/qKak/6imp/+qqKn/r62t/5eUlf/Nx8D/paer/6Gjp/+ho6f/oqGm/6qprv+qqqz/o6Ol/6ypqv+tqqv/r62r/7Gvrv+urKz/oqCh/6Cenv+Miov/raGT/4V/eP+DfXb/g310/4F5cP+TjIH/npaL/5aPgf+WjYD/kYh7/4qBdP+GfHD/iYBz/4V7cP+XjYP/kJSA/4SEhP+BgYH/gYGB/3t7e/+EgoL/iYaH/5GOj/+Vk5T/end4/5GOj/+Rjo//end4/4WChv97eHv/hYKG/595c/+Hh4f/qKio/7Kysv+srKz/sa+w/7GvsP+xr7D/sa+w/6qoqf+urKz/rqys/6qoqf+Zlpn/pqOm/6ajpv+Vc27/i4uL/6Ojo/+dnZ3/paWl/6Ohov+joaL/o6Gi/6Ohov+tqqv/qaeo/6mnqP+tqqv/r6yw/66rrv+qqKv/mYN//4WFhf+2trb/q6ur/6ioqP+em5z/o6Gi/6qoqf+wrq//o6Gi/6imp/+opqf/o6Gi/6Kfo/+ppqr/qaaq/5qBfv+Kh4j/rqys/66srP+npaX/oqCh/6Kgof+opqf/qKan/6mnqP+sqar/r62t/6+trf+1srX/raqt/6yprP+NaWP/fHl6/6Wio/+qqKn/qKan/6ypqv+npaX/paKj/6GfoP+gnp7/oqCh/6ajpP+npaX/p6Sn/6OhpP+cmp3/nXpz/5GOj/+zsLH/r62t/6ajpP+pp6j/qqip/7Sxsv+1srP/pqOk/6imp/+sqar/rKmq/7Owsf+tqqv/t7W2/4hwa/+Cf4D/qKan/6ypqv+opqf/paKj/6GfoP+ioKH/oJ6e/56bnP+fnJ3/oqCh/6Ohov+loqP/paKj/6imp/+ZgHv/hYSH/7KytP+vrrH/mpmc/62tsP+qqqz/qamp/6ioqP+kpKT/rKys/7Gxr/+trqv/raqr/6+trf+0sbL/q4qD/4GBg/+jo6X/oqGk/56eoP+kpKb/pKSm/6Kiov+hoaH/oKCg/6Wlpf+pqaf/p6ek/6elpf+qqKn/raqr/518df+Ghob/qqqq/62trf+srKz/qair/7Cvsv+srKz/q6ur/5eXl/+goKD/rK2q/7Gxr/+zsa//qaem/6elo/+agHn/dnZ2/6mpqf+wsLD/oqKi/6Wlp/+op6r/qKio/6Wlpf+xsbH/srKy/6ytqv+lpqP/qKak/7y6uP+3tbT/iW9n/42Njf+goKD/pKSk/6mpqf+lpaf/oaCj/6Ghof+lpaX/sbGx/7Kysv+srar/paaj/6akov+pp6b/p6Wj/6CAdv+JiYn/qamp/6Ojo/+tra3/nJye/6inqv+oqKj/nJyc/56env+lpaX/p6ek/6Wmo/+sqqj/qqin/6yqqP+siYH/h4eH/6ioqP+hoaH/p6an/6Ggo/+jo6X/o6Oj/6Ghof+jo6P/qqqq/6usqf+qqqj/rKqo/5+dm/+amJf/mH53/3ONaf9ukmb/bJFl/2yNZ/9wi3D/iJqJ/5CWjf97hHr/fZWA/3qae/90lm3/bY9k/2+QbP9qiWX/d5Zw/4SMbP+2SjH/xEUl/7RUOf//tZb/xVAo/8NHFP++Sw7/yFIW/89JHv/TVTT/qUkv//+1lv/HUyr/zlIe/8lVGP/KVBr/mT0m/6Y5HP+lUzr//8it/75UMf+yQxf/pD4H/6g/DP+wOxX/rUAj/6BNNf//x6z/r0Ui/7REGP+vSBL/skYU/4ZHM/+jV0H/fEQy//i+q/+sXEH/okoq/5RDIf+VRCT/lkUn/5JFL/+QWEb/9bqn/51NMf+jSyv/nk0r/6ZKJ//urJn/8aCJ/+Cdiv//x7L/8KCC/+mWd//jmHv/7KGG/+6bgf/unof/5KCO///Uv//0pYf/96SF//Gmif/2pIf/r001/8RHKP+/Si//uk0t/7ZLIv+yUST/uWQ///+6mf/VYD7/zlEz/8RQNf+7Ti//u1An/7ZUKP+rVjH//8Gh/7xaQv+7Ohv/yUku/7E5Gf+mOxD/pUcc/5VGJf//u5//yFQ1/8NCI/+sLBH/vEQk/5owBP+qTSL/m0wr///Irv+aVED/mjoh/61KNf+TMxr/mkck/4xGJ/9/RTn//8vC/65aR/+YOB//pkMu/6VELP+hTir/k00u/4VMQP/wxr//5aCM//Sagv/ymob/8puE//Sffv/7ro//4KGQ///Dsv/wnYf/+J+G//CYg//vmoP/9KF//+mcff/iopH/88q9/7RXPf+/TjD/q1I4//+3m/+9Sij/vkkh/7tcLf/Nbj7/yVUv/8FNMP+3YET//7mb/8VWM/+/TSP/xGM0/5BQJv+ePSX/rUAj/5tQNf//tJf/uEcn/7Q7Ev+nQAr/rEcT/7Q9F/+vQiX/kEUq//+/of+/UC//wUgf/6hBC/+fVSX/kkk5/5RGMP+IXEb//9W9/6ZYPP+jRij/lkAg/5hEJf+NNhr/lko0/4NSPv/8xrL/rVY9/6NBJP+cSyn/kE8s/9+XhP/3pI7/z5eB///Qt//5qYv/9Zx//+yegv/zpYv/8puC//Ggif/anon//9K8/+2Xe///qo7/4JV3/96aff+2Vj3/xkss/8RUOP+9UTH/wksl/8VXL/+lVS7//aqG/8FMK//SVTb/vlM1/6pFI/+8TCT/uk8l/7FcNv//zq3/rUsx/6ssC/+wNRj/u0Eh/7xAGv+sQBn/gDgV//+5mv/BTS7/vDsc/644Gf+rOxj/tEIZ/6Q9Ff+bTy3//8Cj/6RXRv+HJAz/qE01/51EKv+dQiH/k0Yp/4VMQP/7wrf/r1lH/6FBKP+ZPSb/okku/55EIv+OQSX/jlRI//+/s//QqZT/46aZ/9qik//fp5X/3qaQ/9Wmlv/Oqqj/68fH/92qoP/gpJb/3KGT/9yhkf/orpj/4a+g/8+tq//uwbX/R23i/yhc+P8hVfH/J1v2/yBU8f8jV/X/KFz6/yxf/f8fUvL/LF///yhb/P8nWvr/M2X//zZp//87bv//RHDq/zZc0f8qX/r/NWn//0F1//8+cv//PHD//zdr//80Z///Nmn//zdr//8/c///Ilb2/ylc//8mWfv/IlX4/ypTzv80Ws//KV35/yhc+P8jWPP/OGz//zVp//8wZP//LmL//yda+v8mWfn/HlHx/zxv//8vYv//LF7//yda/f8xWNT/OmDV/zVp//80aP//J1v4/zBk//80Z///OGz//ztu//8xZf//Jln5/yld/f8pXf3/I1b5/yda/f8sXv//PWTg/05z6/87bv//MGT//y5i//8hVPX/Ilb2/yZZ+f8qXv7/KV39/zhs//8sX///Kl7+/yZZ+/8eUfP/KFv+/zBY0f9IbeX/LWD+/yVY9v8hVfP/Ilb2/yNX9/8lWPj/Jln5/zdr//8iVvb/Jln5/yJW9v8sXv//MGP//yJV+P8wWNH/OGDX/yhe+/8lW/j/JFr3/yNZ+P8jWfj/JVv6/yZc/P8wZv//HlTz/yZc/P8mXPz/Kl///zZr//8yZ///THbu/zBYz/8rYf7/Nmz//zty//8zaf//LGL//yVb+v8mXPz/FErp/yth//8qYP//MWf//zRq//8mXP7/K2D//y1Z0/82Xdb/L2T//y9k//8oXf3/LGL//y9k//8tY///Jlz8/yZc/v8jWPr/I1j6/yRZ+/8iV/n/H1X3/x9V9/8sVtD/MlrR/yhd/f8kWvn/HlTz/x5U8/8lW/r/LWP//zBm//80av//L2T//y9k//8yZ///MWb//y9k//8vZP//OmTe/ytWyf8kXPr/L2j//zZu//8vaP//LGT//ydf/v8uZv//PHT//yBY+f8gWPn/PHT//yNa+/8jWvv/I1r7/zJa0f8wWs7/HVXz/xxU8v8eVvX/H1f2/yBY9/8gWPf/HVXz/xxT9P8fV/j/H1f4/xxT9P8cU/T/HFP0/xxT9P8sU8r/Q2vh/zNr//8za///M2v//zdv//8uZv//Nm7//y1l//8mXv//Jl7//yZe//8mXv//Hlb3/x9X+P8hWfr/M13X/zBYz/8gWPn/IFj5/yBY+f8eVvf/KmH//yVd/v8xaP//M2v//zNr//8za///M2v//zFo//8sZP//Jl7//zJb2P9CaeL/Mmn//zJp//8yaf//M2v//zZu//8lXf7/KmH//yRb/f8kW/3/JFv9/yNa+/8jWvv/Jl7//yxk//89ZeX/T1GX/0lRq/9JUan/TE+t/1dMvf9TRL3/XVLM/1dMxP9WSLr/VUq0/1BOsP9QT7T/V0y7/1ZKwP9RSb//UVCp/6u3of+yvqj/sr6o/5mmj/+XpI3/dYJr/1ZjSv9XZEv/WGVK/6Sxlv+ruZv/ssCi/3WDZ/9XZEn/rryg/5Odh/+vrLD/sa+y/3RxdP+Cf4L/MS8y/19cX/+xr7D/tLGy/15cWv+Fg4L/iYeD/4KAfP+YlpT/Pjw7/21raf+enJr/W1hc/3h2ef+EgYT/MzAz/1NQVP+4trn/tLGy/46Mjf8wLi3/IyEg/46Nif94d3P/MS8u/1xaWf9gXlz/goB+/3Zzdv9UUVX/NjM2/2FeYf+0sbT/Yl9j/4uJif+DgIH/NTMx/1pYVv89Ozf/RkVB/1pYVv+sqqj/uri2/1tZWP+zsLP/uLa5/19cX/9fXF//tLG0/4yJjf+Kh4j/Pjw9/2JgX/+gnpz/oZ+d/5KQjv9KSEb/f318/6yqqP9hX13/dXJ1/42Ljv+DgIP/W1hc/3d0eP+RjpH/gn+A/z48Pf+npaP/wsC+/399fP+Mion/YmBf/1xaWf85Nzb/Ozk3/4F+f/+Jhof/d3V2/1RSU/9mY2T/QD4//zc1Nv9RTk//ZGVi/5KSkP+en5z/hISC/35+fP9/f33/gYJ//1paWP+Cf4D/fHl6/zQxMv9YVVb/r62t/7Wys/9gXV7/UlBQ/1tbWf9QUU7/QkNA/4GCf/9+fnz/NDUy/2RlYv/Awb7/fXt5/yIgH/9hX13/v728/7i2t/98eXr/ampo/6mpp/+npqf/gICA/11gXP9LTkv/PUA//xYYF//AwsH/rrGw/5COjP9bWVj/u7m3/727uf+LiYn/PDk6/6mpp/9mZ2T/uLi4/4SEhP+Qk5D/UlVS/1pdXP+/wcD/goSE/4CCgf9jYl7/p6Wh/3p4dP98enj/g4F//zc1NP+3t7X/kpKQ/4SHhv94enn/foF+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/+Hcqf/m4K7/2dGr/9DNp//Pzpr/4d6q/9PQnP/c16T/086b/+zksv/17bz/2NCf/9HJmP/e1qT/1s6c/93Ypv/Y0qD/1M+c/+DYsv/b2LP/2tqm/+rns//c2ab/4Nqo/9HLmf/n367/2NCf/+/otv/2773/w7uK/+Tcqv/V0J3/0cuZ/9LMmv/Uzab/wr+Z/7Oyfv/b2KT/3Nmm/9TPnP/g2qj/6+Ox/9HJmP/c1KL/3NSi/9/Xpv/2773/2dOh/+fhr/++uYb/59+5/9nWsP/h4az/qal1/+bjsP/JxpP/9e+9/9POm//Z06H/6eSx/+nksf/m4K7/zsmW/9/Zp//U0Z3/zsuY/9TPp//MyaT/4N+r/9/eqv++vor/2tej/9jVov/c16T/2tWi/93Ypv/Uz5z/2NKg//33xf/IxZL/1NGd/87LmP+8t5D/4eC6/9HSnf/OzZn/5uWx/97bqP/Rzpv/3tuo/8C9iv/Fwo7/2tej/87LmP/Rzpv/3dqn/+bjsP/W06D/19Kr//z71f/i5K//x8aS/6+vev/U0Z3/0M2a/83Klv/m47D/4+Cs/+nmsv/h3qr/1dKf/9/cqf/W06D/3dqn/8/Ko//V1a7/zc+a/83Pmv/U1KD/19ai/9LSnf/b26f/4eGs/7Kxff/f3qr/ubiE/9PTn//l5LD/xMSP/8vLlv/U0qr/yMap/9vatP/W1q//w8Kb//771v/i37r/wb6Y/+7rxf/Qzaf/7uvF/8vIov/X1K7/y8ii/97btf/Oy6X/x8Gh/2ZUQ//LuK//cV5V/6KRh/+Xh3z/no6D/52Ngv9pWE7/kIB1/21dU/+Whnv/oI2D/5OAd/+mk4n/fWhf/6WPgP+FfGz/mI2K/5OIhf+qn5z/ioF+/5uTj/+ooJz/b2dj/6uinv+poZ3/dGlm/5aLiP9dUE7/qZyZ/4Bwbv+ejYX/enFi/3htav9sYV7/sKWi/62koP+KgX7/tq6q/4R8eP9uZmL/Vk1J/3NoZf/Jvrv/wLOx/4h7ef9yYmD/allR/42Edf+Cd3T/ysC8/6qfnP+ZkY3/l46K/4mAfP9rYl7/lo2J/5eOiv+flJH/d2xp/3xubP93amf/taWk/5+Ph/9tZFX/nJGO/05DQP9TSET/npWR/2FZVf97cm7/ZVxY/56Vkf97cm7/al9c/66koP+jlpT/j4KA/66enf+Xhn7/oZiI/76zsP+AdXL/pZqX/4F4dP+poZ3/hHx4/1JKRv9QR0P/bGNf/4yBfv+4rar/zcC+/2RXVf90ZGP/UEE5/6qhkv+ek5D/gnd0/5SJhv+Qh4P/npWR/4Z+ev+km5f/l46K/3dva/+Ge3j/V0xJ/0g7Of+ViIb/k4SC/2dZUP9wZ1f/cWZj/7uwrf/DubX/raSg/5eOiv+impb/TERA/2hgXP+bk4//mI2K/2VaV/+Henj/cWRi/4Nzcv90ZV3/bGNU/2ZbWP9XTEn/XlNQ/5SMiP+NhYH/ubCs/4R8eP+elZH/a2Je/25kYP+PhIH/tqmm/2ZYVv+Zioj/bV5W/4qBcv9sYV7/saaj/6GWkv9/d3P/aWFd/8G4tP/Kwr7/TERA/4Z+ev/Ivbr/aV5b/3lsav+Uh4X/gHBu/1JEO/9qYVL/s6il/7Wrp/9USUb/l46K/1lRTf9nX1v/dm5q/5CHg/92bmr/Y1hV/5yRjv+OgX//fG5s/8e3tf9tXlb/a2JT/7Wrp/+roJ3/ZVpX/3JpZf+Yj4v/e3Ju/2JaVv+lnJj/U0tH/7Wrp/9YTUr/cGNg/2teXP+BcXD/oJKJ/7Oqm/+hlpL/l4yJ/15TUP+tpKD/qaGd/6Sbl/+FfXn/r6ej/6admf+TiIX/qJ2Z/6SXlf9WSUf/iHh3/5KEe/+0q5z/o5iV/7qvrP+1q6f/pJuX/4V9ef+nn5v/urGt/4+Ggv9/d3P/nJGO/5WKh/9oW1j/sKOg/8m5uP9gUkn/nJOE/3RpZv9sYV7/gXZz/2RbV/+nn5v/hHx4/09GQv/At7P/tq6q/5OIhf+lmpf/inx6/2lcWf+CcnH/gnNr/1pPPP+WiHr/UEI3/5qMgf+aj4D/amFQ/1xUPP+RinH/XlFB/1hMQP9HPjH/kId6/7Smm/94Z13/qJWM/6KShf9LNBr/blg3/3BaOf+NdFT/QysI/2VNKv+TeVb/Si8N/2tRLf9rUS3/a1Et/3lfO/91WTP/dlo0/29TLf+OdFL/STYf/2pUNf90Xj7/SzUW/0MrCv+ZgWD/UjcX/2ZLK/+UeVn/SzAQ/21SMv+Uelf/UzcT/31hO/9YPBj/lnlV/0EuF/9pVTX/YU0t/0kyE/9kTS7/kXla/0MrDP9qUTP/h25Q/zkgAv9pTjD/g2hI/2JGIv96XTn/Wj4a/6OGYv9vXkb/UkEg/1pJKP9ALAz/gGxM/31nSP9GMBH/Z08w/5N6W/9CKQv/Y0gr/5V7W/9FKQf/nH9d/0suDf9+Yj7/Z1Y+/0AxEP9nWDb/bFs6/3RjQv9yXj7/b1k6/2hSM/9tVTb/SC8R/2lQMv+Rdlj/RisL/5F2Vv9LMBD/fmRB/2JUO/9XSCb/als6/2ZXNf+Qf17/YE8u/2RQMP9oUjP/cVg6/0MrDP9zWjz/hm1P/0swEP93XDz/TDER/29UNP9pXkT/c2dE/0o+G/9lVTT/jH1b/1xKKf9kUDD/TDYX/5J8Xf9IMRL/d15A/1hAIf9BKAr/dV0+/0EmCf+AZkb/XlI4/4uBXv8/MhD/Zlo3/41+Xf8+Lw3/l4Zl/0s3F/+UgGD/Qy0N/4FqS/9PNhj/cFc5/3deQP9LMBL/a1Ex/2hdQ/+Jf1v/QDMR/2lcOv+FdlT/SToY/15NLP9EMxL/bFs6/0czE/+LdVb/Qy0N/21XN/95YEL/SC8R/3xkQ/9hVjz/gHVS/0U4Fv9pXDr/Zlc1/4Z3Vv9KORj/bVw7/2ZVNP89LAv/jHhY/1E7G/9mUDD/iXJT/082GP95YUD/T0Mp/3VrSP9HOhj/ZVk2/2hZN/+LfFr/Py0M/2FQL/9DMhH/WUgn/5qGaP9BLQ//aFI1/5N9YP9ONRn/gGdJ/zwwF/91a0j/PjEP/2NWNP9wYUD/i3xa/0s6Gf+KeVj/OyoJ/2FQL/+UgGL/QS0R/3NcQf+Se2H/RCsR/451V/81KRD/iX9b/zcqCP9aTSv/bl89/4R1U/8/LQz/Z1Y1/0k4F/9rWTv/jHdc/0ItFf9mTjb/W0Qs/0owGf+VfGD/QDQa/19VMv9YTCn/aFs5/2FSMP93aEf/SzoZ/2dWNf9vXj//XEor/3FcQ/9HMhn/Z1A4/5B4YP+PdV7/PiQK/zYqEf9hVzT/jYBe/0E1Ev9sXDv/cGFA/1JBIP9JNxn/gW9T/2NQNv+Qe2P/QCsU/2FJNP96Ykz/Ry0Y/3FXPv9aUDr/WE42/3VpVP9AMx7/WU83/1xVOP9VVDD/PzwZ/1xTNv9dUTf/ZFY9/z0uGP9jUj3/YE85/2JRPP96Z1D/cFo7/29aPf8+Kgz/blo4/2dSK/9vWjL/RC8H/0w4D/9IMwr/ZE8m/2JNJ/9DLgf/b1o0/2pVMf9wWzf/U2Aj/3VZM/+skGr/q49m/6yRY/+zl2P/rZJb/7GWXf+rkFf/qo5Y/6+TX/+skF7/popY/7SYZv/ApHL/t5pp/1ZdFP9EKAT/q49o/5Z6Uf+hh1n/mn5K/490Pf+jiE//mH1E/6mNV/+ihlL/oYRT/6SIVv+eglD/nYFP/7CTYv9oXir/dFg0/6yQav+hhl3/q5Bi/7qeav+2mmT/tppi/7GWXf+ylmD/uJxo/7aZaP+vkmH/uZ1r/6WJV/+milj/QTcE/1Y5Ff+zl3D/nIBX/7CWaP+vk1//sZVf/62SWf+wlVz/qIxW/7KWYv+rj13/tplo/7icav+jh1X/tplo/19mHf9RNBP/sJVu/52BWP+1mm3/qY1Z/6SJUv+qj1b/potS/5h9RP+ojFb/pYlV/7OXZf+xlWP/nIBO/62RX/9TYBD/Si8N/62TbP+ghVz/vKF0/7WcZ/+oj1j/u6Bn/7CVWv+6n2T/vaFp/6iMVv+qjlr/sJRg/6qOWv+vkmH/NT8A/0UrCP+tk2z/oYZd/8GmeP+ulWD/nINJ/7idYv+lik//rJJU/7KXXP+ih07/qo5Y/7aaZP+afkr/sZVj/2hvKf9rUS//rpRt/7KWbf+yl2n/rpVg/5mAR/+zmF3/noRG/62TU/+2nFv/lnw+/62TV/+6n2j/o4dT/7CTYv9XYBj/d106/6qRav+dgVj/spdp/6mQW/+jilD/u6Fl/7OZWf++pGL/u6Fh/6GGSf+wlVr/uJxm/5+DT/+skF7/U1wX/2dQLP+pkGj/k3pQ/7Sbbf+rkVz/o4pQ/6OJS/+bgUH/n4ZD/6GHR/+kikz/t5xj/7qeav+ihVT/r5Fl/1deGf9JMQ7/q5Rs/5uCWP+5oXP/p45Z/6uSWP+sklT/sZdX/6+VVP+mjE7/r5RZ/7ebZf+3mmn/noFU/6uNZf9UWhj/QCgF/6uUbP+dhFv/tJtt/8Srdv+njlX/s5hd/7uhY/+6oGL/v6Rp/7ebZf+6nmz/u55z/5d5U/+wkW7/PkYI/0YtDf+jjGT/nINa/6KKW/+kilX/oIdO/6OITf+eg0j/nYJH/6KGUP+afUz/nYBT/6WHYf+jhGP/qops/zA4AP9YQB//o4xk/6uSaf+ulWf/qI9a/62UW/+kiU7/qY5T/6iMVv+skFz/pIdY/6iKYv+2l3T/tJV3/6WFa/9SWyP/alc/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//X18v/x8e//8fHv//Hx7//x8e//8fHx//Hx8f/x8fH/8fHx/+fm6f/g3+L/3d3f/8rIp//C5Ln/8/Tx//X18v/o6Ob/8/Pz//Pz8//z8/P/8/Pz/+rq6v/q6ur/6urq/+rq6v/a2dz/1dXX/9fX2f/KyKf/vuC3/+7u7P/19fL/8PDu//X19f/19fX/9fX1//X19f/y8vL/7Ozs/+Xl5f/g4OD/2tnc/9XV1//X19n/ysml/8jpxf/s7er/7+/t/+/v7f/s7Oz/7Ozs/+zs7P/s7Oz/6urq/+Tk5P/d3d3/19fX/9rZ3P/V1df/19fZ/8vIov/f8t7/7+/t/+fn5f/k5eL/2tra/9ra2v/a2tr/19fX/9bW1v/V1dX/1dXV/9XV1f/a2dz/1dXX/9fX2f/LyKL/vIk6/8eJHP/Bihv/16Mw/+axOP/uvED/88dJ/+/GR//yyUr/8slK/+/LTP/vy0z//9RW//bLTP//32H//+CM/+LFYv//3lf//+JU///pWP//9l7///Zb///2WP//81T///VV///3WP//91j///da//vuUP//9Vf///VX/+HLZ//izmX///Rj///4Y///9l////lc///4Wf//+lf///hW///3VP//91T///ZU///2Vv//+Fn//vFS//rtTf/izGj/4dhn///zXP//913///1e//73Vf//+FT///pU///7U///+VL///lS///4VP//+FT//vJO//7yTv/+8k7/585s/9jWYf/7+Vr//fxb//77WP/++1T///tS///6UP//+kz///lM///4S///903///dN///5UP//9Uz///FJ/+XKZv/V113/+PlX//r8WP/7+1L//flN//75S///+En///hJ///4Sf//90n///dJ///3S///+U7///ZK///xR//ly2L/1ddd//j6Vf/++1T//vpQ//30SP/+9Eb///VF///1Rf//9kb///dG///4R///90n///pM///2SP/980X/5cxg/9jVW//7+FX///pW///4UP/88Uf//fBF///xRf//8kb///RH///1SP//9kn///ZJ///5TP//9Ej///FF/+fLYP/d1F////dY///4Wf//91j///VT///1Uf//80////NN//7zTP//8Un//fBH///vR///9Ev//+9I///rRP/pxmD/3tVi///3Xv//+WD///hf///4Xf//+F3///lb///5W///+Vn///hZ///4V///91f///ZV///xUf//7U7/7chn/9zXaf//+WX///xn///6Zv///Wj///1m///9Zv///mT///5m///+Y////WP///xh///0Wv//71X//+tR/+nGa//Z2Gv//Ppp//78a//8+mn///9t////bf///2r///5o///8Zf//+WT///hh///3Yf/86VL/+uVP//jgS//fu2P/29pt//78a//+/Gv/+vlo////bP///2z///9q////av/88l3///Fd///wW///71v/++ZQ//LYRP/v0z//2rRd/9TPYf///mr///9u//74ZP/++GT//vli//75Yv//+GD///dh///vWf//51L/++FK//3eSf/11D7/9dI9/+G2Xv/g2GT///ph///8Yv//9l3///RY///0WP//9Fb///NW///sT///5Er//NxB//nVO//zzDH/7sYr//LHLf/frlH/+O52///1Vv/77E3///JT/+rbOv/q2zr/6ts4/+rZNv/u1jP/8NQw//HTLv/10i7/9tEu//bMK//80C//6bpW/6SXef+qmXX/sp6A/6GNb/+tnHv/rKJz/6ShYP+aklL/m4Zg/5mEZ/9sZkT/q6WD/66cfv+pkHT/tJt//456Zv+xmHz/PiIA/zYgAP8mFgD/MCYQ/yckAP+ChTf/cGsY/0clAP83FgD/JyAA/xoeAP8tJwD/MCUA/zYoAf+Ui27/vZKD/25CLf9CLxj/JSMd/0dPZ/89Sk//dYlF/21qGf9THQD/VR0J/z4zA/95iEj/Vm0q/yxDB/8uPBH/e4pn/4JJPP/irJr/nIt4/2Rsbv85TXb/K0Vc/3GLW/9sZij/eDEi/20hFv9HLwD/fIpF/1JzKP9RdzT/Qlwv/190VP/LjXn/ejwj/0MyHP9caGT/N1Vx/y9PZv87VEL/UUMq/486PP90FRH/VigA/313Ov9Zcyr/qcuJ/3iKYP+bpY3/sG9a/3MzGf9LNh3/YWlf/0Jbaf8zUV7/O1BA/0k7JP9yJSH/ijMp/2MwDf+DdT//YHQy/1BtL/8+SyD/fX5p/8SGcv+BQSf/VTof/29rWv9TXl3/O0xC/3J+U/9tYzL/USMF/2gxGf9ULwn/iHlK/2JyOv9WbTX/S1Un/6Kfhf+KXEL/g08u/2tRMf9kWD7/W1hJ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//Ly9P/x8fP/7u3w/+vr7f/d3d//29rd/9fX2f/b2LP/++b///Dw8P/x8fH/8PDw//Dw8P/v7+//7+/v/+/v7//s7O7/6urs/+fm6f/j4+X/2tnc/9fX2f/U1Nb/1tWx//vm///v7+//8fHx//Ly8v/w8PD/7+/v/+/v7//v7+//4N/i/93d3//a2dz/19fZ/97e4P/c3N7/2djb/9jatf/95f//8O/y//Ly9P/x8fP/8O/y/+zs7v/o5+r/5OTm/+Lh5P/g3+L/3Nze/9rZ3P/h4OP/3Nze/97e4P/Pz6j/+OD//+zs7v/u7fD/6+vt/+vr7f/q6uz/6Ofq/+fm6f/a2dz/19fZ/9TU1v/S0dT/z8/R/9DQ0v/a2dz/1M6p/+jT8//g3+L/3t7g/9zc3v/U1Nb/1dXX/9fX2f/Z2Nv/2djb/9bW2P/T09P/0NDQ/87Ozv/Pz8//2dnZ/9bMpv/XwuL/zc3P/8vKzf/Jycv/s7O1/7e2uf+9vL//wMDC/8TDxv/BwcP/vr6+/7u7u//CwsL/vr6+/8DAwP+8q4r/vKfH/7q6vP+4uLr/sbGz/7S0tv+zs7X/sbGx/7CwsP+tra3/q6ur/6ioqP+lpaX/paWl/6Ghof+jo6P/ooxv/7aewf+zs7X/s7O1/7Cvsv+xsbP/r66x/62trf+rq6v/qKio/6Wlpf+jo6P/oqKi/6mpqf+kpKT/p6an/6eOdP+pkbT/qqqs/6+usf+srK7/qqqs/6inqv+npqf/pKSk/6Ojo/+ioqL/oaGf/6Ghn/+oqKb/o6Oh/6Wmo/+mjXP/oYmq/6Ojpf+qqqz/q6ut/6Wlp/+kpKb/o6Oj/6Ghof+hoaH/oaGh/6Ghn/+hoZ//oaGf/5ycmv+en5z/n4Zs/5+Iqf+enp7/np6e/5ubm/+ioqL/oaGh/6CgoP+enp7/oKCg/6Ghof+hoZ//oaGf/6KioP+cnJr/np+c/56Ebf+YgaL/mpqa/6CgoP+enp7/np6e/52dnf+cnJz/m5ub/5ycnP+dnZ3/nZ6b/52em/+kpaL/m5uZ/5mZl/+Ve2b/o4us/6Ghof+ioqL/oKCg/6CgoP+enp7/nZ2d/5ycnP+dnZ3/np6e/56fnP+en5z/oaGf/5ubmf+bm5n/m4Bu/56Jp/+Wlpb/jY2N/4KCgv+JiYn/iIiI/4eHh/+Ghob/h4eH/4iIiP+IiYb/iImG/35+fP9/f33/i4uJ/5B4Yv/273L///VO///1Tv//9U7///ZP///2T///9k////hO///5Sv//90b///JD///tP///70L//+c8///gNf/30mP/+fR7//75VP//+lb///tX///8WP///ln///9a////Vv///E7///lH///0RP//8UL//eI1//ndMP/z1Cj/68Za//j4hv/7/WT//P5l//z+Zf/8/mX//P5l//3/Zv///mL///NP///uSf//6UX//+RC//nYNv/10TD/78kp/+e8W//6/Iz///9q////av///2r/9/hh//f4Yf/3+GH/+/dd//fkRP/93j7/+9o6//zWOP//1jn//NE0//bJLf/su17/+PR////8Xv///2P///9m////Zf///V//+PRW//jsTP/53Tv//dg1//3TMv/80C///9g6///RM///zzL/6LFU//rrdf//71L///FU///0Vv//9Fb///BT///sTv/+5kj/+tc4//7SNP/9zTD//cku///KL///xy7//8w0//G1XP/y1WP//tQ+//vSPP/60Dv/+M46//fNOf/0yjf/9cw2//rLN//9yjX/+8Yy//zCL///wjL//78x///EN//wrV3/67lU//a1Lv/xsSn/7q0m/+GgGf/ioRr/46Mb/+SkHP/lpyH/5aUg/+SgHP/jnRz/76Yo/+qeIf/qnCL/zIA9/9GNN//0mif/7ZMg/+6UIf/qjxz/540a/+SLF//hiRX/3IYU/9qDE//WfxL/1nwS/9Z7Fv/Wexj/1HkY/65YKP/Jey3/74gg/+yEHP/viCD/64Mb/+iBGf/lfxb/4nwW/957FP/aeRb/2HYV/9d0GP/ceyP/3Hsl/9t5Jv+zWTP/u2wj/+V8G//lfBv/64Ih/+Z9Hf/kexr/4HkY/953Fv/adRP/13UU/9ZzF//Wchn/23kk/9t5Jv/adyf/slg0/7BgG//bcBf/3nQa/+Z8I//hdx7/33Uc/9t0Gf/ZchX/13IV/9ZzF//Wchn/1nId/9RyH//UcSP/03Ak/6tQL/+xYCL/12wa/9VpF//YbRv/2G0b/9luHP/ZcB3/2XAb/9dxG//Wchv/1nId/9ZxH//VciT/1nMp/9RwKf+oTTH/rVsj/9drIP/YbCH/33Mo/9hsIf/ZbSL/2W8j/9lvIf/XcB//1nEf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/42Ni/+QkY7/r5iA/7ahwf+enp7/m5ub/6CgoP+enp7/np6e/56env+cnJz/m5ub/5qamv+ampj/mpqY/46OjP+IiYb/jIyK/6uTe/+0nb7/nJyc/5mZmf+cnJz/l5eX/5eXl/+Xl5f/lpaW/5WVlf+UlJT/lJSS/5SUkv+Ojoz/iImG/4yMiv+rk33/sZm6/5mZmf+VlZX/mZmZ/5CQkP+QkJD/kJCQ/4+Pj/+Pj4//jo6O/46OjP+Ojoz/kJGO/4uLif+Ojoz/q5Z//6+XuP+VlZX/kpKS/5aWlv+MjIz/jIyM/4yMjP+Li4v/i4uL/4mJif+Jiof/iYqH/5CRjv+Li4n/jo6M/6uWf/+mj7D/j4+R/4uKjf+IiIr/goKE/4KChP+CgoL/goKC/4GBgf+BgYH/gYJ//4GCf/+EhIL/f399/35+fP+umIT/rJS4/5OSlf+JiYv/hIOG/3t7ff97e33/fX19/319ff9+fn7/fn5+/39/ff9/f33/f399/35+fP96e3j/oo55/6qStf+TkpX/jYyP/4uKjf9/f4H/f3+B/39/f/9/f3//f39//39/f/9/f33/f399/319e/+AgH7/eHh2/5WCa/+mq9D/na2+/6Kxw/+ot8n/mai6/5mot/+ZqLf/mai3/46erf+Onq3/jp6r/46eq/+Lm6f/kqCt/4iVo/+amJf/2aFJ/+yfKv/snyr/7J8q/+WYI//lmCP/5Zgl/+aXJf/mkiH/75go/++YKP/mkiP/4ZEj/9+TJP/flib/15RU/9OePv/knh//5J4f/+SeH//spif/7KYn/+ymJ//vpCn/86Ao//eiKv/vmSL/4I8Z/+aaIv/lniT/5qEn/9+gVf/JiTb/3IcZ/9uGGP/ZhRb/2IQV/9eDFP/WgRP/14ET/9p+Ev/dgBL/1XgK/8ZuAP/EcAL/zHoL/9aIGP/Tjkz/zohA/+OFJf/jhSX/44Ul/9d5Gv/XeRr/13ka/9l5GP/XdRL/3nwZ/959F//VdhD/24Eb/9eBGv/TgBj/xX1D/8h+PP/ceyP/3Hsj/9p5If/ZdyD/2HYe/9h2Hv/YdB3/2HUb/9t1Gv/deh7/3Hwf/9d7Hf/dhib/24cm/8d7Sf/Adjb/1HIf/9RyH//Uch//1XMg/9VzIP/VcyD/1HIf/9RyHf/TcRz/1HMb/9F0G//Pdx7/0Hog/8x8IP+/dUf/u3Mz/89wGv/PcBr/z3Aa/9BxHf/QcR3/0HEd/89xHf/PcR3/y3Aa/8htGP/Ebhf/vWwV/7dpFP+1axL/sWo+/7l0M//NcRr/zXAc/81wHP/Mbxz/zG4e/8xuHv/NbyD/y28g/8hsHv/CaBn/vWYW/7RjE/+pWwr/p1sK/6hhOv/Aezr/zXAc/81wHv/NbyL/zW8k/81uJv/PbSj/z20o/8hmIf/DYRz/vV4X/7daE/+vVw7/pVEJ/6hWDv+sX0D/unU2/8hqGP/Iahr/yGke/8VmHf/FZSH/xWUk/8dkJP/GYyL/wV4e/7xaF/+4WBf/s1cU/6pTD/+sVxL/rmBG/7JvL/+/ZBH/v2MT/79jF/+5XBX/uVwX/7lbGf+7Whn/u1oZ/7hYF/+2VhT/tVcU/7RaGf+qVRL/qloT/69jSP+qaS3/tl4R/7ZeE/+2XhX/rlUR/65UE/+vUxX/rlIU/61RE/+sUBH/rFAR/6pQEf+sVhj/olER/6VXFP+oX0b/omIs/6xXEv+sVxT/rFcW/6BKDv+gShD/oEkT/6JJE/+cQQz/nEEM/5xBDP+bQgz/lUMM/5NFDv+OQwj/mlI//6htM/+vXRX/p1UP/6JQDP+WQwT/lkMG/5ZDCP+WQwj/mkEI/5pBCP+aQQj/lkMI/5FBCP+RRwz/kkoM/6JcRv+qcS7/sGML/6daBf+jVQT/l0kA/5dIAP+XSAD/mUcA/5lHAP+aRgD/mUcA/5dIAP+TSAD/kUsB/41KAP+bVzf/r4lo/7d/UP+3f1L/t35W/6xyTP+sckz/rHJO/6xyTv+makj/pmpI/6VrSP+la0j/pG9K/5toQ/+NXDb/mGJi/7k9Gv+4PBn/tjoU/7M4Ev/ITSf/xEgk/75CHv+6Ph3/xkop/8BEI/+4PBv/sjYV/8dLKv/BRST/uT0a/6k/E//fNTP/5Dk4/+o/Pv/uREL/7EFC/+Q5Ov/YLS7/0CUm/9AlJv/TKCj/1iss/9YrLP/VKi3/1Sot/9gtMP/OOST/7Ds7/+k3OP/jMTL/3i0t/+s5PP/mNDj/3y0x/9spLP/tOz//6jg7/+g2Of/lMzb/7zxC/+w6P//pNjz/2j0r/+U0NP/mNTb/6Tc4/+s5Ov/cKi3/3y0x/+UzNv/qODv/2yks/+EvMv/pNzr/7zxA/9wpL//iLzX/6jc9/+FHNf/TLSr/1S8s/9cyL//ZMzD/5T8//9w2Nf/RKir/xyEg/9cxMf/aNDP/0iwr/9QuLf/nQEL/3Tc4/9IrLf+8KxX/wyAc/8onI//VMS3/3To2/8YiIP/LKCb/1DAu/9k2NP/LKCb/xiIg/9s3Nf/UMC7/0i4v/9IuL//RLS7/xTQf/+U7Of/lOzn/5Dk4/+M4N//XLC3/2C0u/9ovL//bMDH/5z09/+5ERP/aLy//4TY2//BFRf/qP0D/4jc4/886Jv/aKyv/3zAw/+Y3N//sPTz/5DQ2/+Y2Of/qOjz/7Dw//+EyNP/fLzL/5zc6/+U1OP/gMDP/4zM1/+Y2Of/bQzD/5jk4/+AzMv/YKyr/0iUk/+Q4N//jNjb/4TQz/98yMf/cLy//2y4t/9ksK//WKin/4DI0/9otLv/SJCb/vygU/9ctK//aLy3/3TMx/981M//RJyX/1iwq/9wxMP/fNTP/2i8t/90zMf/kOTj/5z07/+E2Nv/jODn/5js8/9xHMP/qPz7/5z07/+Q5OP/kOTj/5z07/+Y8Ov/hNjT/3DEw/+c9O//kOTj/3jQy/9swL//bMC//2zAv/9guLP/IMx3/zCEf/9EnJf/bMC//3zUz/9guLP/bMC//3DEw/940Mv/VKin/1y0r/9ovLf/bMC//zyUj/9UqKf/dMzH/1kEr/940Mv/YLiz/0CYk/8ogHv/sQkD/5Dk4/9ovLf/QJiT/4zg3/+E2NP/eNDL/3TMx/+1DQf/nPTv/3zUz/804If/hNjT/4zg3/+Y8Ov/nPTv/5Ts5/+E2NP/cMTD/2C4s/9guLP/dMzH/4zg3/+Y8Ov/cMTD/3jQy/+I3Nv/XQiz/6T48/+Y8Ov/jODf/4TY0/9guLP/cMTD/4TY0/+Q5OP/lOzn/4zg3/90zMf/bMC//3TMx/90zMf/bMC//yjYf/7QmOP+6LD7/wjRI/8k4UP+7KkL/xDNK/9E9Vv/XRl7/xzhP/8g5UP/KPFP/zD5V/7kqQf+/MEf/xzhP/8NFS//JgEX/wYpI/7iAP/+7hEL/ypBP/8eKSv/ChEX/vn9A/8iRT//Djkz/r3w5/657OP/IklL/y5ZW/6x7Ov+rgjf/8YVG/96IMP/0nkf/7phB/+2XQP/ljzf/2IIr/9B6I//NdyD/ynQd/+CKM//Zgyz/xG4X/9B6I//TfSb/1ZIn//SGR//tl0D/14Ep/96IMP/ulkD/6pI5/+OLMv/ehCz/5Iow//SXPv/mii7/8JQ4//+hRv/0ljv/8ZI3/9iQHf/whET/4Ioz/+mTPP/nkTr/14Ep/92FLP/kjDP/6ZA4/9N4IP/agCX/8JQ6//ebQf/egSj/2n4k//aaQP/mny//7YRD/9qELf/XgSn/24Uu/+yWPv/eijX/znol/8RwGv/eijX/4o06/9B+Kv/KeCT/5JI+/9qIN//Mein/uHkR/85kJP/HcRr/0nwl/+ONNv/AbBf/xnIc/9B8J//TgS7/1oQw/8JwHP/VgjH/1oc0/9KCMP/RgS7/z4At/8SIIf//nV3/9J5H/+yWPv/mkDn/4Ys0/9+JMv/eiDD/3ocy/+CKNf/1nkr/4Ys0/9+HMP/2nkj/8ZhC/+mQOv/VkiX/33Mz/+WPN//1n0j/9J5H/+qUPf/okjv/6ZM8/+iSO//bgiz/138o/+ePN//vlDz/6I01/+uROf/vlDz/5KAx//CERP/okjv/0Hoj/9V/KP/okjv/4Ioz/9Z+Jf/Odh3/138m/9iAJ//UfCP/znYd/9uCKv/dhC7/0Hgh/8SCFv/jeDb/34ky/9uFLv/jjTb/x3Ea/854If/bgir/4okx/9d/Jv/ehi3/6JI5//GcQv/ljzf/4Ioz//agSf/jozf//JBO/+eROv/qlD3/4402//SeR//slj7/4ow1/9+JMv/ijDX/4ow1/+CKM//ijDX/2oQt/+aQOf/XgSn/1JQo/9xxL//LdR7/4402/9+JMv/SfCX/2oQt/+aQOf/umEH/y3Ue/9F7JP/bhS7/4ow1/8BqE//Fbxj/2IIr/9CPI//jeDb/030m/8NtFv/HcRr/8JpD/+6YQf/KdB3/xnAZ/9+JMv/ijDX/4Ys0/+GLNP/8pk//8JpD/96IMP/EhBj/9IhG/96IMP/wmkP/851F/+eROv/pkzz/34ky/+GLNP/GcBn/0nwl/+KMNf/tl0D/2YMs/9+JMv/mkDn/354y//yQTv/umEH/0Hoj/9N9Jv/pkzz/4Ys0/+GLNP/Zgyz/+qRM/+2XQP/bhS7/1H4n/+WPN//fiTL/2IIr/8WFGf/Lbk//y39Q/9yPYv/VhVz/zX1W/8p5Uv/jk2r/4JBm/8t7Uv/Tg1r/4ZFo/+eXbf/AcEf/zX1U/+CQZv/hpGn/1Lhb/9fAXf/QuVj/1rxe/+LHbP/x13v/3cNl/9e/Yf/q03b/79d7/8qyVv/QuFz/48xw/+LKcP/NtVv/v7pc/+/QO//j2y7///1P///+Uv/q6Dz/6ug8/9TSJv/Y1iz/zcsh/8jGHP/RzyX/zcoj/7y6Ev/Gwxz/zcoj/8jaMv//5Eb/+fQ//9/cJ//f3yn/+PdE//LyPv/c2yj/1NMg/+rpOP/w7z7/5eQz/+vqOf/39Uf//vxO/9/eL//Y6zz/7dI1/9/aKP/p5jP/5uYy/9rZJf/e3Sz/29op/+zrOv/X1iX/09Ei//j3SP/z8kP/5OM0/9XTJ////1T/5PdI//HZRv/j3zj/zMki/97cNP/w7Ub/5eI9/8fEH/+7uRP/1dIt/9rWNP/Nyif/yMUi/+jkQv/o5ET/yMUk/7nKJ//Uuyv/xcAZ/8zJIv/y70r/zcol/8LAGv/W0y7/zsso/9PPLf/AvRr/1dIv/9rWNv/GwiL/zsoq/83JKf/I2Tj//+lP//n4Sf/6+Ur/6OY3/97dMP/q6Dz/3Nou/+blOP/19En///9V/+PhN//X1Sv///9b//XzS//s6kL/z+E5/+PMMv/c2yr/+/tJ//v7Sf/k4zT/5OM0//PyQ//z8kP/09Ei/9XUJf/s6zz/+PdI/+LgNP/c2i7/8vBE/9vwQ//u2UP/7e1C/8rKIP/Y2C3/8PFG/+XlOv/U1Sj/ycoc/8rLHf/W1in/1tcn/8rLG//a3Cz/1tcn/8nKGv+/1Cf/4s05/+LiOv/W1i3/5+c//7y8FP/Gxx7/1tYr/+DhNv/S0yb/5OQ3//b3SP/9/k//2tws/+XmNv///1b/6v9S//rkUf/s7EP/5eU8/+fnP//09Ev/7+9H/+vrQP/n6D3/7u9C/+TkN//b3S3/290t/+bnN//h4zP/zM4e/9LnOv/axTH/0NAn/97eNf/i4jr/1tYt/9raMv/h4jf/5uY7/9DRI//LzB//1tcn/+jpOv+5ugr/xMUW/9vdLf/P5Tf/38k2/9fXLv+3tw//xsce/+3tRP/u7kb/xMUa/7S0Cf/Y2Sv/3+Ay/+nrO//p6zv///9R//P0RP/Z2iv/tcod//TeS//l5Tz/9fVN//z8VP/s7EP/5OQ7/9bWK//f3zT/ubkM/9fYKv/k5TX/7/BB/9jZKf/Z2iv/7O09//f/X//65FH/7u5G/9vbM//d3TT/7+9H/+DgOP/k5Dn/5eU6////U//r6z7/19go/8/QIP/d3i7/4uQ0/9rcLP+5zyH/y69S/8e7T//u4nn/4dJq/86/Wf/YyGL/+OmB//Did//czmP/08Ra/+LUaf/x43j/z8FW/9XHXP/m12z/6e2B/527WP+TwV3/ibRT/4q1V/+lzXD/n8hq/5bAYv+Qulz/pM5w/6rSdf+Hr1L/jLRX/6LKbf+hyWz/jbVY/3+6Wf+a2C//id4y/6P4TP+i9kr/lOg8/5DlOf+K3zP/h9ww/3/UJ/95ziL/gtcr/33SJv9rwBT/dMkd/3rPI/913jL/q+o3/53zQP+C2CX/hNsn/53zQP+U6jb/h90q/3/VIf+N4y//kug1/4nfLP+O5DH/nvRB/6X7SP+I3iv/f+w4/5TTI/+E2in/j+U0/4/lNP970SD/gdcm/4nfLv+P5TT/fNIh/3jNHP+b8D//luw7/4fcLP94zRz/o/hH/4TxPP+i3zv/id04/3XJJP+J3Tj/me1I/47hPf9xxB//ZLgT/4bZNP+K3jn/f9It/3rOKf+X60b/jeA7/33RLP9lzSb/hsMh/23BHP91yST/nO9L/3jLJv9uwh3/fdEs/3TII/95zSj/Z7sW/3rOKf9/0i3/dckk/3nNKP9/0i3/dNw3/7DuQ/+f9Ej/oPVJ/5LnO/+I3TH/keY6/4LXK/+L4DT/me5C/6T5Tf+I3TH/fdIm/6z/Vf+i9kr/lOg8/3rmOf+U1Sb/g9kq/6L3SP+k+Uv/i+Ey/4vhMv+W6z3/lus9/3XLHP94zR7/jeIz/5juP/+K4DH/j+Q2/5XqPP+J9kT/m9wt/5jvQv92zSD/gtks/5LpPP+L4jX/gdgr/3jQI/980yb/hNsu/33UJ/9uxRj/kOc6/4zjN/92zSD/ZtIl/5DRJf+O5jn/gtks/5DnOv9txBf/dMse/33UJ/+E2y7/fdQn/4viNf+a8UX/nvVI/4ffMv+H3zL/ofhM/476T/+j4zf/lOw//4zjN/+N5Tj/n/ZJ/5nwQ/+Q5zr/ieAz/5vzRv+T6j7/jOM3/4rhNP+M4zf/ieAz/3jQI/9z3zT/iMkd/3zTJv+H3zL/i+I1/3rRJP+C2Sz/jOM3/5PqPv93zyL/dMse/37VKf+R6Dv/bMMW/3DIG/991Cf/e+c8/4/QJP+B2Cv/bcQX/2zDFv+X7kH/mO9C/3HJHP9huAv/h98y/4rhNP+Q5zr/jeU4/6H4TP+Z8EP/hdww/2XRJv+l5jr/jOM3/6L6Tf+g90r/l+5B/47mOf+C2Sz/i+I1/2a9EP+D2i3/juY5/5TsP/+H3zL/hdww/5LpPP+Z/1n/quo+/5/2Sf+H3zL/g9ot/5fuQf+H3zL/i+I1/43lOP+l/E//le1A/4LZLP940CP/jOM3/43lOP+B2Cv/Xsof/46yRP+Lv1D/n9Nm/6DTaf+MvFX/lcVf/7Pke/+r3HP/kcJZ/4i7Uf+ZzGL/r+N4/4O2TP+MwFb/oNNp/6bqf/9Ht4H/TLuT/0m1kP9MtpX/ZMur/2DHpv9Wv57/UrmY/2LJqf9dxKT/SK+P/0ewj/9axKP/WsSj/0Swjv9Crpz/Ldxu/yragf9I+J//Sfef/zbji/8y4Ij/LNqC/yrWfv8jz3f/H8pz/zPehv8r2YH/F8Vt/x/Pdv8l1Xz/LduZ/zjvff868Zb/Itp+/yTbf/9C953/Oe6T/yzhhv8k2X7/L+GI/zzulP8w5Yr/Ou+U/z72mv9F/aH/J+CE/y/loP8t43H/KeGF/zTrkP806Y//Itd8/yjcgv8w5Yr/N+qQ/yLVe/8o2oH/PO6U/0D1mv8z6I3/Itp+/0z/qP89867/OuR7/zTfiP8m0Xr/O+aP/zrjjP854ov/Hsdw/xK7Zf8w1oH/NduF/ybPeP8iynT/P+qV/zXgi/8k0Xz/GsOD/xnAWP8gyXP/J9B6/0Pslv8kzXb/F75o/yvSfP8r0nz/Kc96/xe+aP8r0nz/LteB/yDJdf8izXj/J9J9/ynTkv9E84b/QvKZ/zrqkf887JP/M+OK/zfljP8o1X3/OuiQ/0Dulv9M+aH/L9yE/yPTev9R/6r/Rvih/zjqk/8s3Zv/Kdpq/yPWfP8975b/QPOZ/zHkiv856ZD/QfGY/zXljP8g0Hf/IdJ4/zjoj/9A85n/LuCI/zHljf847JT/Ou2q/zbldv846I//IdJ4/ybWff887JX/N+SO/yzahP8k0Xz/KdaA/zHeiP8r2oT/HMt1/y/hiv8q3IX/HdJ5/yHSj/8s2Wr/MN6F/y3bg/804or/Gsdx/yHOeP8q14H/Md6I/ynWgP82443/QO+Z/0T0nf8o2oP/NOaO/07/qv9D9LL/Qu+A/zjmjf866JD/NOKK/0v4ov9F8pz/O+mT/zTijP9J96H/PeqU/y/fiP8s3IX/NeeP/zHjjP8c0Hj/Ld6c/ybTZP8ezHT/NOKK/zHfhv8m1H7/LduF/znmkf9A7Zj/KNV//yHOeP8k033/M+OM/w2/aP8YynL/K+CH/y3env8x3W//Kth//wu4YP8cynH/RvOd/z7rlf8XxW//EL5o/zbjjf896pT/NuaP/yjYgf9H+aT/P/Gc/y3ijP8dzo7/NuN1/zDehf9C8Jj/R/Wd/z3qlP896pT/MN2H/zDdh/8dy3X/KteB/zTkjf8455H/N+mU/zHjjv8365X/Rva2/0Dtfv9A7pb/L9yE/ynXfv9A7Zj/OeaR/z3qlP835I7/Sfeh/zvpk/8u3of/K9qE/y3eif805ZD/K9+J/xvLi/9Fu3z/SL2P/2fbr/9VyaD/SruV/0u8lv9p27L/a9y0/1bHn/9MwJn/UcSd/17UrP9CuJD/Sb+X/1jQqP9o3sT/XZvD/2qZx/9kk8H/aJfF/3Shz/91os7/cJ7J/2mXwv9zoMz/fKnV/1+MuP9olcH/d6XQ/3ijz/9kj7z/bIm4/1iw2/9iodz/ebnz/3W07v9zsOv/bqvm/2aj3v9kodz/WZbR/1eUz/9in9r/X5zX/0yGwv9Vj8v/XJbS/26Y4f9Xst3/cK/q/16e2P9lpd//d7Tv/2+s5/9mo97/ZaLd/26r5v9yrur/ZqPe/2mm4f9/ufX/hsD8/2mj3/95pOz/VK/Z/2Sk3v9wr+r/bq3n/1+c1/9lot3/barl/26r5v9hntn/WZbR/3Wy7f9tquX/Z6Le/1qU0P+Dvvr/fqnx/2C34v9npN//XZrV/2mm4f95tfH/bKnk/1OQy/9Rjsn/Z6Tf/2un4/9dmtX/V5TP/3Ww7P9rpuH/XJbS/1uGzv88ksD/V5TP/1uY0/9yrur/V5TP/02Kxv9dmtX/V5TP/2Ge2f9PjMf/YJ3Y/2Sh3P9Vj8v/WJPP/12Y0/9qld3/Zr7r/3269f9wrej/cK3o/2Wi3f9vrOf/YZ7Z/2mm4f9opeD/e7jz/2mm4f9mo97/isX//4C69v9yrej/cp3l/0ObyP9hntn/fLn0/3m18f9ppuH/aKXg/3az7v91su3/YZ7Z/1+c1/9tquX/c7Dr/2mj3/9tqOT/c67q/4Gs9P9asuD/cK3o/1mW0f9em9b/dK/r/22o5P9jndn/W5XR/16Z1f9mod3/YpzY/1ONyf9rpuH/Z6Le/1eSzv9diND/T6fU/2ek3/9kodz/a6fj/1CLx/9Xks7/YZvX/2ei3v9emdX/a6bh/3iy7v97tvL/bKfj/2mj3/+Auvb/h7L6/2O86f9vrOf/cq7q/2un4/+BvPj/e7by/3Kt6P9rpuH/gLr2/3Kt6P9mod3/Y53Z/22o5P9xq+f/WpTQ/2eS2v9IoM3/VJHN/2yp5P9npN//XZjT/2Sf2v9wqub/d7Ht/16Z1f9Wkc3/W5XR/2qk4P9Nh8P/UIvH/2Kc2P9vmuL/T6fU/2mj3/9JhMD/UIvH/3mz7/93se3/VY/L/1ONyf9xq+f/bajk/2mj3/9loNz/gr35/3Ww7P9loNz/Y47W/1mv3f9sp+P/frj0/3+59f9xq+f/c67q/2qk4P9rpuH/VY/L/12Y0/9po9//cavn/2qk4P9uqeX/dbDs/4Ww+P9mvOr/d7Ht/2Wg3P9loNz/dbDs/22o5P9uqeX/ZqHd/3y38/9zrur/Z6Le/1+a1v9rpuH/ZqHd/1+a1v9kj9f/ZJnO/2yKy/+Lqez/hKLn/3KN0/9uidD/h6Lo/4Of4/91kdX/d5XY/3ya3f9/neH/Z4XI/3KR1P+DoeT/laj0/3Q3sv98LcP/fSnD/34lwv+PM9T/jjLS/4syz/+JMs//kjnW/4wz0P+GKsj/gSXE/48z0v+OMM//jC7N/4styP96PdT/jDni/5U+6P+bQu3/lDnl/5A04P+HLtn/ginU/4El0f+DJ9P/hivX/4os2f+AIs//hCbT/4wr2f+RMdj/gkTi/4046P+JMeP/iC7g/4wv4/+NMOT/iS/h/4gu4P+WPO7/lDns/5A26P+QM+b/nEDz/5g77v+SNej/kDLd/3s92/+LNuT/jzfm/5M56f9/I9T/hirb/4815f+XPe3/hCna/4kv3/+SN+j/lz3t/40z4/+ONOL/kDfk/5Y44/91Nsv/gy/U/4cx1v+JMdf/lj7k/4423P+BKc//diDG/4gw1v+HL9X/hS3R/4Iqzv+WPuL/jTXX/4Epy/97H8D/Zie5/3snzP+HMdb/jjfd/3gfxv9+Jcz/hC7U/4o02v96Isj/fibK/4Qrz/+GLtL/hS3P/4Qszf+CK8r/gynJ/4ZD3v+ROuf/kDnm/4835P+ELdr/hC3a/4Uu2/+HL9z/lj7r/5I75v+MNuD/iDHb/5pE7v+VPuj/jDbg/4ov1v92NNP/iTHh/5A46P+VPez/jDXk/4835v+SO+r/lj7t/4gw3/+HMuH/ijTj/4o04/+JM+L/iTPi/4w35f+TOuP/gj/e/4kx4/+BKdr/eyPV/4425/+MNOb/iTPi/4Yx3/+FMNz/gjDb/4At2f9/LNj/hzTg/4Ev2v95JtL/eB/G/3Uy0v+ELN7/iDDh/4oy5P98JNb/gSna/4Uw3v+GMd//hTLd/4c04P+NO+T/jjzl/4w54v+MOeL/jz3m/5U/4v+IReT/kjrs/4836P+PN+j/kjrs/5E56/+KNOP/hTDe/5A+6f+NOub/hTbe/4Mz2/+DM9v/gzPb/4Aw2P+CLM//aifG/3wk1v+FLd//ijLk/4Mr3f+FLd//hTDe/4Uw3v+BL9r/gC3Z/4Ex2f+DM9v/difP/3ws1P+ENN3/jznc/4I/3v+JMeP/gSna/3sj1f+YQPL/kDjq/4Qv3f97JdT/ijjj/4g24f+ENN3/gzPb/5NE7P+OPub/hTbe/4Qv0v98Odn/izPl/4836P+ROev/kDjq/4w05v+GMd//gy3c/4At2f+FMt3/iTnh/4w95f+CMtr/hDTd/4g44P+POdz/hEHh/4836P+LM+X/iDDh/4Ut3/+IMOH/izbk/4456P+OO+f/ijjj/4Mz2/+BMdn/gzPb/4Mz2/+BMdn/gizP/20wuP9+Lsj/hjbS/4w72P97KMj/gzDQ/4092f+VReD/gzbP/4Q3zv+FOtH/hz3T/3Mpv/95L8X/gTfN/4o8zf+9PM7/xznP/8AuyP/CLsv/0z7b/8872P/JN9P/xjPQ/8892f/WROD/vS3J/8Q00P/NPtn/00Pf/7gpxP/BMrv/zzbc/9wu2v/xQ+//8ELu/+0/7P/lOeX/2zDc/9Qp1f/PI8//yyLM/9Qr1v/SKdP/xRzH/8YdyP/VLNf/2C7D/+BA7v/xO/H/2yXb/9wm3P/wOfD/6Tbr/+Ux5v/gLOL/6zfs/+s67v/iMeX/5DPn//FA9P/wP/P/4S/k/+Qy0P/WNuL/4S7h/+s36v/pNun/3ird/+Eu4f/lNef/6Tjq/98u4P/YJ9n/7T/w/+Y46f/dLuD/1yna//JD9f/vQNv/2EHf/9sz1//OJsr/4Tnd/+Q84P/eN9r/yybJ/8chxP/VMtT/2zja/9Mw0v/PL9D/4UDh/9o52v/PL9D/yii3/7snxP/NJcn/zyfL/+U+4f/NJcn/xSDD/9cy1P/QLc//2TbY/8Ylxv/QMNH/0THS/84tz//NLM3/zSzN/88tuv/pTPP/80Px/+g45f/oOOX/3y7c/+Q24//XKdb/3jLe/+M45P/wR/L/3DPe/9cu2f/zSvX/70bx/+g/6v/mPNH/1DXf/98s3P/wPe7/7zzt/+s46P/lNeX/6zvq/+k46P/XKdj/1ynY/+c56P/uQO//5Dbl/+U35v/pOun/7EDX/9g74f/oOOX/1SXS/9ko1v/rO+j/4zXh/9st2f/UJtL/2SzY/+Az3//cLtr/0iLP/+Av3f/gL93/1ibT/9gpwf/NMNf/3jDd/90v3P/jNeH/yx7K/9Ej0P/ZLNj/3jDd/9ks2P/kNuP/8EDt//ND8f/hMd7/4THe//tI9v/6S+P/4EPq/+Y45f/nOub/4jTg//RG8//uQe3/5jjl/+I04P/1SPT/6z3q/+Iy3//gL93/4jLf/+g45f/ZJ9X/3zDI/8gs0v/QIs//4zXh/98x3v/WKNX/3C7a/+U35P/sPuv/2SzY/9Il0f/ZKNb/5DTh/8cXxP/NHcr/4C7c/+Y3z//PM9n/1ynW/8ocyf/HGcb/7D7r/+o86P/OIMz/yx7K/+c65v/kNuP/4jLf/+Av3f/yQu//6zvo/+Qx3//bLMX/1Tjf/94w3f/yRPH/8ELu/+U35P/mOOX/3zHe/+Az3//QIs//1ynW/+Mz4P/qOuf/4C/d/+Q04f/tOuj/9Ube/99C6P/sPuv/2CrX/9wu2v/qPOj/4zXh/+M14f/cLtr/8UPv/+o86P/iMt//2yvY/+Q04f/hMd7/3SrY/9cowP+3N8b/wjbK/9JD2v/WRdz/wzLL/8AuyP/VQ9v/0UDX/8k4z//LOtL/0j7W/9RA2f/HM8z/zTnS/9ZD2//cS9P/18Xf/9vJ5P/Wwd//3MTl/+PL7P/v1/j/3MTl/9jD4//v2vr/6NPz/8Ouzv/Tvt7/5dDw/+XQ8P/Putr/zrjZ/9ra2v/b29v//f39//7+/v/s7Oz/6+vr/9bW1v/X19f/zs7O/8XFxf/Ozs7/zs7O/7+/v//IyMj/z8/P/9nZ2f/r6+v/8fHx/9nZ2f/e3t7/9vb2//Pz8//i4uL/2dnZ/+Xl5f/w8PD/5eXl/+fn5//4+Pj//////+Hh4f/o6Oj/1NTU/9bW1v/n5+f/6urq/9bW1v/c3Nz/3d3d//Ly8v/Ozs7/1dXV//r6+v/q6ur/5OTk/9XV1f//////8vLy/+np6f/e3t7/xsbG/93d3f/y8vL/5eXl/7u7u/+6urr/1tbW/9zc3P/Ozs7/ycnJ/+fn5//v7+//wsLC/8vLy//AwMD/vb29/8vLy//8+/z/y8vL/7i4uP/Jycn/09PT/8zMzP+4uLj/zc3N/9PT0//FxcX/1dXV/8jIyP/Z2dn//f39//j4+P/z8/P/4uLi/9zc3P/j4+P/1tbW/+rq6v/z8/P//////+Hh4f/V1dX///////r6+v/n5+f/4ODg/9TU1P/W1tb/+Pj4///////n5+f/5eXl//Hx8f/r6+v/0NDQ/9PT0//q6ur/9vb2/+Dg4P/i4uL/7Ozs/+7u7v/j4+P/7+/v/8jIyP/T09P/8fHx/+/v7//MzMz/ycnJ/8nJyf/U1NT/0NDQ/8LCwv/W1tb/3t7e/9DQ0P/Jycn/zMzM/+Dg4P/Z2dn/7Ozs/7S0tP/IyMj/19fX/+vr6//Q0ND/5eXl//7+/v//////09PT/+Tk5P//////8fHx//Pz8//w8PD/4ODg/93d3f/8+/z/7+/v/+rq6v/d3d3/9/f3/+jo6P/a2tr/1dXV/+Xl5f/c3Nz/x8fH/+Dg4P/Jycn/z8/P/97e3v/k5OT/19fX/9PT0//r6+v/6Ojo/8fHx//FxcX/0tLS/+fn5/++vr7/vr6+/9XV1f/j4+P/1NTU/9nZ2f+4uLj/xMTE/+7u7v/v7+//xcXF/7S0tP/d3d3/4uLi/+np6f/l5eX/+vr6//z7/P/b29v/wMDA/+Dg4P/k5OT/+Pj4///////s7Oz/5OTk/9bW1v/g4OD/u7u7/9vb2//n5+f/6+vr/9fX1//W1tb/+fn5//7+/v/39/f/8fHx/9fX1//X19f/8PDw/+Hh4f/k5OT/5eXl///////u7u7/19fX/9LS0v/W1tb/8PDw/9fX1//Hx8f/w7fJ/8m9z//36///6970/9TF3P/dzuX//u7///fm/v/fzeX/1MXc/+rb8v//9P//0cLa/93O5f/z5Pv/9ub+'),tex=new Uint32Array(raw.length/4);
+var i,j,k;
+for(i=0;i<tex.length;i++){
+ j=i*4;
+ tex[i]=raw.charCodeAt(j)?(0xff000000|(raw.charCodeAt(j+1)<<16)|(raw.charCodeAt(j+2)<<8)|raw.charCodeAt(j+3)):0;
+}
+raw=null;
+var sides=[],tops=[],bottoms=[];
+for(i=0;i<tiles.length;i++){sides[i]=lookup[tiles[i][0]]*256;tops[i]=lookup[tiles[i][1]]*256;bottoms[i]=lookup[tiles[i][2]]*256;}
+var catalog=[1,2,3,4,5,6,7,8,9,28,10,11,12,13,14,15,16,17,18,29,19,20,21,22,23,24,25,26,27];
+var bar=[1,2,3,4,5,6,7,8,9],active=0;
+var count=128*128*48,world=new Uint8Array(count),high=0,seed=83392;
+function index(x,y,z){return x*6144+z*48+y;}
+function valid(x,y,z){return x>=0&&x<128&&z>=0&&z<128&&y>=0&&y<48;}
+function get(x,y,z){return valid(x,y,z)?world[index(x,y,z)]:0;}
+function solid(b){return b!==0&&b!==28;}
+function ground(x,z){var y=47,n=index(x,0,z);while(y>0&&!solid(world[n+y]))y--;return y;}
+function rand(){seed=(1664525*seed+1013904223)>>>0;return seed>>>12;}
+function generate(){
+ var x,y,z,dx,dz,d,r,h,i,j,k,t,busy,top,a,n;
+ for(x=0;x<128;x++)for(z=0;z<128;z++){
+  dx=x-64;dz=z-64;d=sqrt(dx*dx+dz*dz);r=dx-10*sin(dz*.083)-5;
+  h=max(3,floor(19+3*sin(x*.123+cos(z*.13))+2*cos(z*.17)+1.4*sin((x+z)*.28)+.55*cos((x-z)*.48)-11*M.exp(-r*r/150)-max(0,d-46)*.78));
+  n=index(x,0,z);
+  for(y=0;y<=max(13,h);y++)world[n+y]=!y?29:y>h?28:y<h-3?2:h<=14?8:y===h?1:3;
+ }
+ for(k=0;k<330;k++){
+  x=4+rand()%120;z=4+rand()%120;y=ground(x,z);
+  if(get(x,y,z)!==1||(abs(x-57)<7&&abs(z-79)<10))continue;
+  busy=false;
+  for(i=-3;i<=3;i++)for(j=-3;j<=3;j++)if(get(x+i,ground(x+i,z+j),z+j)===7)busy=true;
+  if(busy)continue;
+  top=y+4+rand()%3;
+  for(t=y+1;t<=top;t++)world[index(x,t,z)]=6;
+  for(t=top-2;t<=top+1;t++){
+   a=t>=top?1:2;
+   for(i=-a;i<=a;i++)for(j=-a;j<=a;j++){
+    if(abs(i)===a&&abs(j)===a&&(t===top+1||rand()%2))continue;
+    n=index(x+i,t,z+j);if(!world[n])world[n]=7;
+   }
+  }
+ }
+}
+function heights(){high=0;for(var n=0;n<count;n+=48){for(var y=47;y>=high;y--)if(world[n+y]){high=y+1;break;}}}
+// Save runs of identical blocks. Never rely on file:// storage being available.
+var storage=true,dirty=false,saveAt=0,saved=false,prefix='cppcraft.legacy.',note='',noteEnd=0;
+var opts={quality:0,dist:1,cap:1,fps:1,sense:1,touch:0,flip:0};
+function say(s){note=s;noteEnd=time()+2300;paint=true;}
+function read(key){try{return W.localStorage.getItem(prefix+key);}catch(e){storage=false;return null;}}
+function store(key,s){try{W.localStorage.setItem(prefix+key,s);return true;}catch(e){storage=false;return false;}}
+function prefs(){store('prefs',JSON.stringify([opts,bar,active]));}
+function loadPrefs(){
+ try{
+  var a=JSON.parse(read('prefs')),lim={quality:4,dist:3,cap:3,fps:1,sense:3,touch:2,flip:1},n,v;
+  if(!a)return;
+  for(n in lim)if(lim.hasOwnProperty(n)){v=a[0][n];if(v===(v|0)&&v>=0&&v<=lim[n])opts[n]=v;}
+  for(n=0;n<9;n++){v=a[1][n];if(v===(v|0)&&v>0&&v<30)bar[n]=v;}
+  if(a[2]===(a[2]|0)&&a[2]>=0&&a[2]<9)active=a[2];
+ }catch(e){}
+}
+function save(){
+ if(!dirty)return;
+ var parts=[],s='',i=0,b,n;
+ while(i<count){b=world[i++];n=1;while(i<count&&world[i]===b&&n<255){i++;n++;}
+ s+=String.fromCharCode(n,b);if(s.length>=8192){parts.push(s);s='';}}
+ parts.push(s);
+ if(store('world',btoa(parts.join('')))){saved=true;dirty=false;storage=true;}
+ else{say('Storage full or blocked. Export your world.');saveAt=time()+60000;}
+}
+function restore(){
+ var data=read('world'),i=0,a,b,n,p=0;
+ if(!data)return false;
+ try{
+  a=atob(data);var copy=new Uint8Array(count);
+  while(i<a.length){n=a.charCodeAt(i++);b=a.charCodeAt(i++);if(!(b<30)||!n||p+n>count)return false;while(n--)copy[p++]=b;}
+  if(p!==count)return false;
+  world=copy;saved=true;return true;
+ }catch(e){return false;}
+}
+function exportWorld(){
+ try{
+  var bytes=new Uint8Array(count+4);bytes.set([80,87,48,49]);bytes.set(world,4);
+  var blob=new Blob([bytes],{type:'application/octet-stream'});
+  if(navigator.msSaveBlob){navigator.msSaveBlob(blob,'pinewater.bin');return;}
+  var url=W.URL||W.webkitURL,link=D.createElement('a'),src=url.createObjectURL(blob);
+  link.href=src;link.download='pinewater.bin';D.body.appendChild(link);link.click();D.body.removeChild(link);
+  setTimeout(function(){url.revokeObjectURL(src);},30000);
+ }catch(e){say('This browser cannot export files');}
+}
+file.onchange=function(){
+ var f=file.files&&file.files[0];if(!f)return;
+ file.value='';
+ if(f.size!==count+4){say('Choose a Legacy pinewater.bin save');return;}
+ var reader=new FileReader();
+ reader.onload=function(){
+  var b=new Uint8Array(reader.result),i;
+  if(b[0]!==80||b[1]!==87||b[2]!==48||b[3]!==49){say('Invalid world header');return;}
+  for(i=4;i<b.length;i++)if(b[i]>=30){say('Unknown block in file');return;}
+  if(!W.confirm('Replace the current world with this save?'))return;
+  world=new Uint8Array(b.buffer,4);heights();home();dirty=true;save();worldDirty=true;
+  menu('pause');if(!dirty)say('World imported');
+ };
+ reader.onerror=function(){say('Could not read save');};reader.readAsArrayBuffer(f);
+};
+// Collision is separated by axis and subdivided even when the frame rate drops.
+var px,py,pz,yaw,pitch,vy,fly,grounded,hit=null;
+function home(){px=59.5;pz=81.5;py=max(13,ground(59,81))+1;yaw=.24;pitch=-.29;vy=0;grounded=false;fly=py>46;if(fly)py=48;worldDirty=true;}
+function overlaps(x,y,z){return px+.29>x&&px-.29<x+1&&pz+.29>z&&pz-.29<z+1&&py+1.78>y&&py<y+1;}
+function blocked(){
+ if(px<.29||pz<.29||px>127.71||pz>127.71||py<0||py>56)return true;
+ for(var x=(px-.29)|0;x<=px+.29;x++)for(var z=(pz-.29)|0;z<=pz+.29;z++)
+ for(var y=py|0;y<=py+1.78;y++)if(solid(get(x,y,z))&&overlaps(x,y,z))return true;
+ return false;
+}
+function shift(a,s){if(!a)px+=s;else if(a===1)py+=s;else pz+=s;}
+function move(a,s){
+ if(!s)return true;
+ shift(a,s);if(!blocked()){worldDirty=true;return true;}
+ shift(a,-s);
+ for(var i=0;i<9;i++){s*=.5;shift(a,s);if(blocked())shift(a,-s);else worldDirty=true;}
+ return false;
+}
+function look(dx,dy){
+ if(!dx&&!dy)return;
+ yaw+=dx;pitch=clamp(pitch+(opts.flip?-dy:dy),-1.54,1.54);worldDirty=true;
+}
+function pick(){
+ var x=px|0,y=(py+1.61)|0,z=pz|0,dx=sin(yaw)*cos(pitch),dy=sin(pitch),dz=-cos(yaw)*cos(pitch);
+ var sx=dx>0?1:-1,sy=dy>0?1:-1,sz=dz>0?1:-1;
+ var ax=1/(abs(dx)||1e-12),ay=1/(abs(dy)||1e-12),az=1/(abs(dz)||1e-12);
+ var tx=(dx>0?x+1-px:px-x)*ax,ty=(dy>0?y+1-(py+1.61):py+1.61-y)*ay,tz=(dz>0?z+1-pz:pz-z)*az;
+ while(min(tx,ty,tz)<=7){
+  var ox=x,oy=y,oz=z;
+  if(tx<ty&&tx<tz){x+=sx;tx+=ax;}else if(ty<tz){y+=sy;ty+=ay;}else{z+=sz;tz+=az;}
+  var id=get(x,y,z);if(solid(id)||(id===28&&bar[active]===28))return [x,y,z,ox,oy,oz];
+ }
+ return null;
+}
+var nextEdit=0;
+function edit(place){
+ if(mode!=='play')return;
+ nextEdit=time()+170;
+ var a=pick();if(!a)return;
+ var t=place?3:0,x=a[t],y=a[t+1],z=a[t+2],b=place?bar[active]:0;
+ if(!valid(x,y,z)||!y||place&&(solid(get(x,y,z))||overlaps(x,y,z)))return;
+ world[index(x,y,z)]=b;high=max(high,y+1);worldDirty=true;
+ if(!dirty)saveAt=time()+1800;dirty=true;
+}
+// Software renderer. Traverse voxel boundaries, skip empty sky and sample only
+// visible faces. Colors are packed into the canvas backing array in one pass.
+var sw=0,sh=0,buffer,out,fast=false,little=new Uint8Array(new Uint32Array([1]).buffer)[0]===1;
+var rw=0,rh=0,worldDirty=true,paint=true,autoSize=180,range=40,target=-1;
+var ox,oy,oz,cx,cy,cz,submerged,farFog=0xc3e3fc,limit,fade;
+function mix(a,b,t){var n=256-t;return ((((a&16711935)*n+(b&16711935)*t)>>>8)&16711935)|((((a&65280)*n+(b&65280)*t)>>>8)&65280);}
+var clouds=new Uint8Array(16384),cloudSeed=1784;
+function rnd(){cloudSeed=(cloudSeed*1664525+1013904223)>>>0;return cloudSeed>>>16;}
+for(i=0;i<42;i++){
+ var cloudX=rnd()%128,cloudZ=rnd()%128;
+ for(j=0;j<4;j++){
+  var xx=cloudX+rnd()%12,zz=cloudZ+rnd()%6,cw=5+rnd()%9,ch=2+rnd()%5;
+  for(var h=0;h<ch;h++)for(k=0;k<cw;k++)clouds[((zz+h)&127)*128+((xx+k)&127)]=1;
+ }
+}
+function skyColor(x,y,z,sky){
+ if(y<.06)return sky;
+ var u=floor((ox+x*32/y)*.56)&127,v=floor((oz+z*32/y)*.56)&127;
+ if(!clouds[(v<<7)+u])return sky;
+ return mix(sky,clouds[(((v+1)&127)<<7)+u]?0xfffef0:0xddeafa,min(244,((y-.06)*1100)|0));
+}
+function ray(dx,dy,dz,sky){
+ var x=cx,y=cy,z=cz,sx=dx>0?1:-1,sy=dy>0?1:-1,sz=dz>0?1:-1;
+ var ax=abs(dx)<.0001?1000000000:abs(65536/dx)|0,ay=abs(dy)<.0001?1000000000:abs(65536/dy)|0,az=abs(dz)<.0001?1000000000:abs(65536/dz)|0;
+ var tx=dx===0?ax:((dx>0?x+1-ox:ox-x)*ax)|0,ty=dy===0?ay:((dy>0?y+1-oy:oy-y)*ay)|0,tz=dz===0?az:((dz>0?z+1-oz:oz-z)*az)|0;
+ var d=0,face=0,n=x*6144+z*48+y,id,f,a,b,u,v,tile,color,shade,ix=sx*6144,iz=sz*48;
+ for(;;){
+  if(tx<ty&&tx<tz){d=tx;tx+=ax;x+=sx;n+=ix;face=0;}else if(ty<tz){d=ty;ty+=ay;y+=sy;n+=sy;face=1;}else{d=tz;tz+=az;z+=sz;n+=iz;face=2;}
+  if(d>=limit||x<0||x>=128||z<0||z>=128||y<0||(y>=high&&sy>0))return skyColor(dx,dy,dz,sky);
+  if(y>=high)continue;
+  id=world[n];
+  if(!id||(submerged&&id===28))continue;
+  f=d/65536;a=face===0?oz+dz*f:ox+dx*f;b=face===1?oz+dz*f:oy+dy*f;
+  u=(a*16)&15;v=(b*16)&15;tile=sides[id];
+  if(face===1)tile=sy<0?tops[id]:bottoms[id];else{v=15-v;if(face===0?sx<0:sz>0)u=15-u;}
+  if(n===target){var s=a-floor(a),t=b-floor(b);if(s<.019||s>.981||t<.019||t>.981)return 0x1c2630;}
+  color=tex[tile+(v<<4)+u];if(!color)continue;
+  shade=face===1?(sy>0?116:0):face===0?(sx<0?52:77):(sz<0?25:52);
+  if(y<47&&world[n+1]&&world[n+1]!==7&&world[n+1]!==9&&world[n+1]!==28)shade+=15;
+  color=mix(color,0x102239,shade);
+  if(id===28)color=mix(color,0x1dbacf,68);
+  if(d>fade)color=mix(color,farFog,((d-fade)*256/(limit-fade))|0);
+  return color;
+ }
+}
+function drawWorld(title){
+ var aspect=sw/sh,base=title?min(420,max(200,round(sh*.54))):[autoSize,120,180,270,400][opts.quality];
+ var ht=max(64,min(base,round(sqrt((title?385000:base*base*1.75)/aspect)),sh)),wt=max(1,round(ht*aspect));
+ if(wt!==rw||ht!==rh){
+  rw=view.width=wt;rh=view.height=ht;buffer=c.createImageData(rw,rh);fast=!!(little&&buffer.data.buffer);
+  out=fast?new Uint32Array(buffer.data.buffer):buffer.data;
+ }
+ range=title?76:[24,40,56,76][opts.dist];limit=range*65536;fade=limit*(title?.29:.33);
+ ox=px;oy=py+1.61;oz=pz;
+ var ya=yaw,pa=pitch;
+ if(title){ox=59.5;oy=25.45;oz=80.5;ya=.29;pa=-.105;}
+ cx=ox|0;cy=oy|0;cz=oz|0;submerged=get(cx,cy,cz)===28;
+ hit=title?null:pick();target=hit?index(hit[0],hit[1],hit[2]):-1;
+ var s=sin(ya),cc=cos(ya),sp=sin(pa),cp=cos(pa),step=(title?1.23:1.35)/max(ht,wt/2.15);
+ if(aspect<1)step*=min(1.43,1/sqrt(aspect));
+ var x0,y0,z0,v,u,n=0,sky,color;
+ for(var row=0;row<ht;row++){
+  v=(ht*.5-row-.5)*step;y0=sp+cp*v;x0=s*(cp-sp*v);z0=-cc*(cp-sp*v);
+  sky=mix(farFog,0x478fe8,clamp((y0*470)|0,0,256));
+  for(var col=0;col<wt;col++){
+   u=(col+.5-wt*.5)*step;color=ray(x0+cc*u,y0,z0+s*u,sky);
+   if(submerged)color=mix(color,0x1847c8,110);
+   if(fast)out[n++]=0xff000000|((color&255)<<16)|(color&65280)|(color>>>16);
+   else{out[n++]=(color>>>16)&255;out[n++]=(color>>>8)&255;out[n++]=color&255;out[n++]=255;}
+  }
+ }
+ c.putImageData(buffer,0,0);worldDirty=false;
+}
+// Bitmap UI. Coordinates stay in CSS pixels, independently of the 3D resolution.
+var alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-+/.',font=[
+[14,17,17,31,17,17,17],[30,17,17,30,17,17,30],[15,16,16,16,16,16,15],[30,17,17,17,17,17,30],
+[31,16,16,30,16,16,31],[31,16,16,30,16,16,16],[15,16,16,23,17,17,15],[17,17,17,31,17,17,17],
+[31,4,4,4,4,4,31],[7,2,2,2,2,18,12],[17,18,20,24,20,18,17],[16,16,16,16,16,16,31],
+[17,27,21,21,17,17,17],[17,25,25,21,19,19,17],[14,17,17,17,17,17,14],[30,17,17,30,16,16,16],
+[14,17,17,17,21,18,13],[30,17,17,30,20,18,17],[15,16,16,14,1,1,30],[31,4,4,4,4,4,4],
+[17,17,17,17,17,17,14],[17,17,17,17,17,10,4],[17,17,17,21,21,21,10],[17,17,10,4,10,17,17],
+[17,17,10,4,4,4,4],[31,1,2,4,8,16,31],
+[14,17,19,21,25,17,14],[4,12,4,4,4,4,14],[14,17,1,2,4,8,31],[30,1,1,14,1,1,30],
+[2,6,10,18,31,2,2],[31,16,16,30,1,1,30],[14,16,16,30,17,17,14],[31,1,2,4,8,8,8],
+[14,17,17,14,17,17,14],[14,17,17,15,1,1,14],[0,0,0,31,0,0,0],[0,4,4,31,4,4,0],
+[1,1,2,4,8,16,16],[0,0,0,0,0,12,12]];
+var more={'<':[2,4,8,16,8,4,2],'>':[8,4,2,1,2,4,8],':':[0,4,4,0,4,4,0],'?':[14,17,1,2,4,0,4],'=':[0,0,31,0,31,0,0],',':[0,0,0,0,4,4,8]};
+var ink='#101b26',snow='#fffdf2',gold='#ffda65',gray='#b7cbd5',mint='#91ed89';
+function box(x,y,w,h,col){g.fillStyle=col;g.fillRect(round(x),round(y),round(x+w)-round(x),round(y+h)-round(y));}
+function type(s,x,y,z,col,align,shadow,spacing){
+ s=String(s).toUpperCase();spacing=spacing||1;
+ var a=s.length*(5+spacing)-spacing;
+ if(align===1)x-=a*z*.5;if(align===2)x-=a*z;
+ if(shadow)type(s,x+z*.72,y+z,z,'rgba(8,17,25,0.73)',0,false,spacing);
+ for(var i=0;i<s.length;i++){
+  var ch=s.charAt(i),r=font[alphabet.indexOf(ch)]||more[ch];
+  if(r)for(var j=0;j<7;j++)for(var k=0;k<5;k++)if(r[j]&(16>>k))box(x+k*z,y+j*z,z,z,col);
+  x+=(5+spacing)*z;
+ }
+}
+var symbols={
+ play:['1100000','1111000','1111110','1111111','1111110','1111000','1100000'],
+ gear:['000111000','010111010','111111111','011000110','111000111','011000110','111111111','010111010','000111000'],
+ pad:['0011111111100','0111111111110','1110111111111','1100011111011','1110111101111','1111111111111','1111000001111','1110000000111'],
+ expand:['1111001111','1000000001','1000000001','1000000001','0000000000','0000000000','1000000001','1000000001','1000000001','1111001111'],
+ pause:['11100111','11100111','11100111','11100111','11100111','11100111','11100111','11100111'],
+ bag:['011111110','111111111','100000001','111101111','100111001','100010001','100000001','111111111'],
+ up:['000010000','000111000','001111100','011111110','111111111','000111000','000111000','000111000'],
+ down:['000111000','000111000','000111000','111111111','011111110','001111100','000111000','000010000'],
+ mine:['011111000','000011100','000011110','000110010','001100010','011000010','110000000'],
+ build:['000111000','011111110','110010011','101111101','100010001','100010001','110010011','001111100','000010000'],
+ fly:['100000001','110000011','111010111','011111110','001111100','000111000','000010000'],
+ run:['0010010','0001001','1000100','0100010','1000100','0001001','0010010'],
+ back:['001000000','011000000','111111110','011000001','001000001','000000001','000011110'],
+ close:['1100011','1110111','0111110','0011100','0111110','1110111','1100011']
+};
+function icon(name,x,y,sz,col){
+ var rows=symbols[name],s=sz/max(rows.length,rows[0].length);
+ x-=rows[0].length*s/2;y-=rows.length*s/2;
+ for(var j=0;j<rows.length;j++)for(var i=0;i<rows[j].length;i++)if(rows[j].charAt(i)==='1')box(x+i*s,y+j*s,s,s,col);
+}
+var logoGlyph={
+ C:[62,127,99,96,96,96,99,127,62],
+ P:[126,127,99,99,127,126,96,96,96],
+ R:[126,127,99,99,126,124,110,103,99],
+ A:[28,62,119,99,99,127,127,99,99],
+ F:[127,127,96,96,126,126,96,96,96],
+ T:[127,127,12,12,12,12,12,12,12]
+};
+function logo(x,y,u){
+ var s='CPPCRAFT',l=x-31.5*u,i,j,k,a,b;
+ function layer(off,pad,col){
+  for(i=0;i<8;i++)for(j=0;j<9;j++)for(k=0;k<7;k++)if(logoGlyph[s.charAt(i)][j]&(64>>k)){
+   a=l+(i*8+k)*u;b=y+j*u+off;
+   box(a-pad,b-pad,u+2*pad,u+2*pad,col);
+  }
+ }
+ var edge=u*.38;
+ layer(1.85*u,edge,'#1c3041');layer(1.66*u,edge,ink);layer(.85*u,edge,ink);layer(0,edge,ink);
+ layer(1.55*u,0,'#5d6370');layer(1.15*u,0,'#89898b');layer(.73*u,0,'#b9b1a1');
+ for(i=0;i<8;i++)for(j=0;j<9;j++)for(k=0;k<7;k++){
+  var m=logoGlyph[s.charAt(i)],mask=64>>k;if(!(m[j]&mask))continue;
+  a=l+(i*8+k)*u;b=y+j*u;
+  box(a,b,u,u,j<5?'#fff8e3':'#f5ebd1');
+  if(!(m[j-1]&mask))box(a,b,u,u*.24,'#ffffff');
+  if(!(m[j+1]&mask))box(a,b+u*.75,u,u*.25,'#d1c4ac');
+  if((i*7+j*3+k*5)%9===1)box(a+u*.17,b+u*.36,u*.47,u*.29,'#e7dcc2');
+ }
+ // Grass sprigs on the stone lettering.
+ function sprig(a,b,r){
+  var art=['      g  ',' G    gg ',' GG  gg  ','  Gg g Gg','   gggg  '];
+  for(var p=0;p<art.length;p++)for(var q=0;q<9;q++){
+   var ch=art[p].charAt(q);if(ch!==' '){box(a+q*r-r*.35,b+(p-5)*r-r*.35,r*1.7,r*1.7,ink);}
+  }
+  for(p=0;p<5;p++)for(q=0;q<9;q++){ch=art[p].charAt(q);if(ch!==' ')box(a+q*r,b+(p-5)*r,r,r,ch==='G'?'#b0ed59':'#69bd3e');}
+ }
+ sprig(l+8.5*u,y-u*.1,u*.45);sprig(l+51.8*u,y-u*.1,u*.34);
+ var t=u*.30,bY=y+13.1*u;
+ type('LEGACY',x,bY,t,ink,1,true,4);type('LEGACY',x,bY-t*.36,t,gold,1,true,4);
+ for(i=-1;i<=1;i+=2){a=x+i*12.4*u;box(a-3*u,bY+.77*u,6*u,u*.55,ink);box(a-3*u,bY+.72*u,6*u,u*.32,gold);}
+}
+var mode='title',parent='title',focus=0,nav=false,hover=-1,items=[],padName='',page=0,touchMode=false;
+var shownTouch=false,joyX=0,joyY=0,joyR=0,joyDX=0,joyDY=0;
+var fps=0,fpsCount=0,fpsStart=0;
+function item(id,x,y,w,h,data){items.push({id:id,x:x,y:y,w:w,h:h,data:data});return items.length-1;}
+function hot(n){return nav?focus===n:hover===n;}
+function at(x,y){
+ for(var i=items.length-1;i>=0;i--){var r=items[i];if(x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h)return i;}return -1;
+}
+function bevel(x,y,w,h,on,green){
+ var u=max(2,round(h*.055)),d=u*2;
+ box(x,y+u*1.3,w,h,'rgba(5,15,25,.28)');
+ box(x,y,w,h,on?'#fff4bf':ink);
+ box(x+u,y+u,w-2*u,h-2*u,green?'#285522':'#182634');
+ box(x+u,y+u,w-2*u,h-2*u-d,green?(on?'#7ace43':'#65b539'):on?'#50647c':'#35495e');
+ box(x+u,y+u,w-2*u,u,green?'#b9ed72':'#6c8397');
+ box(x+u,y+u,u,h-2*u-d,green?'#9cdd54':'#576d82');
+ box(x+w-2*u,y+2*u,u,h-d-3*u,green?'#478d2a':'#25374b');
+}
+function button(id,label,x,y,w,h,green,sym){
+ var n=item(id,x,y,w,h),on=hot(n),z=min(h*.31/7,(w*.85)/((label.length*6)+(sym?12:0)));
+ var half=(label.length*6-1+(sym?12:0))*z/2;
+ bevel(x,y,w,h,on,green);
+ if(sym){icon(sym,x+w*.5-half+z*4+z*.6,y+h*.47+z,z*8.3,'#152736');icon(sym,x+w*.5-half+z*4,y+h*.45,z*8.3,snow);}
+ type(label,x+w*.5+(sym?6*z:0),y+h*.45-z*3.5,z,snow,1,true);
+}
+function square(id,x,y,s,sym){
+ var n=item(id,x,y,s,s);bevel(x,y,s,s,hot(n),false);icon(sym,x+s/2,y+s*.45,s*.47,snow);
+}
+function titleScreen(){
+ var cx=sw/2,u=min(sw*.0134,sh*.0143,17),w=min(sw*.82,sh*.62,505),h=min(sh*.093,w*.185,78),gap=max(7,h*.16);
+ var y=sh*.53,top=sh*.30-u*6.8;
+ if(sw<sh*.72){w=min(sw*.84,420);h=w*.177;gap=h*.19;y=sh*.50;top=sh*.35-u*7.5;}
+ if(sh<410){w=min(sw*.64,sh*.86);h=sh*.125;y=sh*.535;top=sh*.16;}
+ var grad=g.createLinearGradient(0,0,0,sh);grad.addColorStop(0,'rgba(15,44,95,.05)');grad.addColorStop(.43,'rgba(0,0,0,0)');grad.addColorStop(1,'rgba(4,20,30,.35)');g.fillStyle=grad;g.fillRect(0,0,sw,sh);
+ logo(cx,top,u);
+ button('start',saved||dirty?'Continue':'Play',cx-w/2,y,w,h,true,'play');
+ var half=(w-gap)*.5;
+ button('controls','Controls',cx-w/2,y+h+gap,half,h*.8,false,'pad');
+ button('settings','Settings',cx+gap/2,y+h+gap,half,h*.8,false,'gear');
+ if(canFull())square('full',sw-clamp(sh*.06,36,54)-15,15,clamp(sh*.06,36,54),'expand');
+ var z=clamp(min(sw/330,sh/285),1.2,2);
+ if(!storage)type('Local saves unavailable',14,sh-16-z*7,z,gold,0,true);
+ else if(padName)type('Controller connected',14,sh-16-z*7,z,snow,0,true);
+}
+function panel(w,h,label){
+ var x=(sw-w)/2,y=(sh-h)/2;
+ box(0,0,sw,sh,'rgba(9,22,36,.55)');
+ box(x-4,y-4,w+8,h+8,ink);box(x,y,w,h,'#1d3041');box(x,y,w,4,gold);
+ var z=min(3.2,w/105,h/115);type(label,sw*.5,y+h*.063,z,snow,1,true);
+ return [x,y];
+}
+function dialog(){
+ var h=min(538,sh*.93),w=min(490,sw*.93,h*1.21),r=panel(w,h,'Paused'),x=r[0]+w*.06,y=r[1]+h*.185,b=w*.88,bh=h*.125,d=h*.15;
+ button('start','Resume',x,y,b,bh,true,'play');
+ button('inventory','Inventory',x,y+d,b,bh,false,'bag');
+ button('settings','Settings',x,y+2*d,b,bh,false,'gear');
+ button('controls','Controls',x,y+3*d,b,bh,false,'pad');
+ button('title','Save and exit',x,y+4*d,b,bh,false,'back');
+}
+var settingRows=[
+ ['quality','Resolution',['Auto','Very low','Low','Medium','High']],
+ ['dist','View range',['24 blocks','40 blocks','56 blocks','76 blocks']],
+ ['cap','Frame cap',['20 FPS','30 FPS','60 FPS','Display']],
+ ['fps','FPS counter',['Off','On']],['sense','Sensitivity',['Slow','Normal','Fast','Faster']],
+ ['flip','Invert Y',['Off','On']],['touch','Touch UI',['Auto','On','Off']]
+];
+function settings(){
+ var h=min(670,sh*.95),w=min(550,sw*.94,h*1.65),r=panel(w,h,'Settings'),x=r[0]+w*.05,y=r[1]+h*.135,b=w*.90,bh=h*.078,d=h*.088;
+ for(var i=0;i<settingRows.length;i++){
+  var row=settingRows[i],v=row[2][opts[row[0]]],n=item('opt',x,y,b,bh,i),z=min(b/170,bh/18,2.5);
+  box(x,y,b,bh,hot(n)?'#48637a':'#2c4356');type(row[1],x+z*5,y+bh*.5-z*3.5,z,snow);
+  type(v+' >',x+b-z*5,y+bh*.5-z*3.5,z,gold,2);y+=d;
+ }
+ button('import','Import',x,y,b*.488,bh,false);
+ button('export','Export',x+b*.512,y,b*.488,bh,false);
+ button('back','Back',x,y+d,b,bh*1.15,true,'back');
+}
+var tips=[
+ [['Move / sprint','WASD / Q'],['Look','Mouse / arrows'],['Jump / swim','Space'],['Fly / descend','F / Shift'],['Break / place','LMB / RMB'],['Keyboard edit','X / C'],['Inventory','E / Tab / B'],['Choose slot','1-9'],['Home / pause','R / Esc'],['Quality / FPS / range','F2 / F3 / F4']],
+ [['Move','Left stick'],['Look','Right stick'],['Jump / swim','A / Cross'],['Fly / descend','Y / B'],['Break / place','RT / LT'],['Inventory','X / Square'],['Choose slot','LB / RB'],['Sprint','Left stick click'],['Menu','Start'],['Browse / select','D-pad / A']],
+ [['Move','Drag left stick'],['Look','Swipe scene'],['Jump / swim','Up arrow'],['Fly / land','Wings'],['Descend','Down arrow'],['Sprint','Push stick far'],['Break','Pickaxe'],['Place','Cube'],['Inventory','Bag icon'],['Choose slot','Tap hotbar']]
+];
+function controls(){
+ var h=min(600,sh*.95),w=min(555,sw*.95,h*1.67),r=panel(w,h,'Controls'),x=r[0]+w*.05,y=r[1]+h*.136,b=w*.9,bh=h*.094;
+ for(var i=0;i<3;i++)button('tab'+i,['Keys','Pad','Touch'][i],x+b*i*.338,y,b*.323,bh,i===page);
+ y+=bh+h*.035;
+ for(i=0;i<tips[page].length;i++){
+  var z=min(b/224,h/190,2.25);
+  type(tips[page][i][0],x,y,z,gold);type(tips[page][i][1],x+b,y,z,snow,2);y+=h*.056;
+ }
+ if(page===1){
+  button('map',padMap&&padMap.id===padName?'Reset pad':'Map pad',x,r[1]+h*.854,b*.49,h*.108,false);
+  button('back','Back',x+b*.51,r[1]+h*.854,b*.49,h*.108,false,'back');
+ }else button('back','Back',x,r[1]+h*.854,b,h*.108,false,'back');
+}
+// Cache miniature isometric blocks once for the hotbar and inventory.
+var mini=[];
+function blockImage(id){
+ if(mini[id])return mini[id];
+ var cv=D.createElement('canvas'),ctx=cv.getContext('2d');cv.width=cv.height=64;
+ var dat=ctx.createImageData(64,64),p=dat.data;
+ for(var y=0;y<64;y++)for(var x=0;x<64;x++){
+  var a=x-31.5,b=y+.5,v=b-16+abs(a)*.5,u,t,shade;
+  if(b<abs(a)*.5||b>=64-abs(a)*.5)continue;
+  if(b<32-abs(a)*.5){u=(b+a*.5)/2;v=(b-a*.5)/2;t=tops[id];shade=1;}
+  else{u=x*.5;v=(b-32+abs(a)*.5)*.5;t=sides[id];shade=a<0?.86:.66;}
+  if(v>=16)continue;
+  var col=tex[t+((v&15)<<4)+(u&15)],k=(y*64+x)*4;
+  if(col){p[k]=((col>>>16)&255)*shade;p[k+1]=((col>>>8)&255)*shade;p[k+2]=(col&255)*shade;p[k+3]=255;}
+ }
+ ctx.putImageData(dat,0,0);mini[id]=cv;return cv;
+}
+function blockSlot(x,y,s,b,sel,id,data,key){
+ var n=item(id,x,y,s,s,data),on=hot(n),u=max(2,round(s*.052));
+ box(x,y,s,s,on?snow:sel?gold:ink);
+ box(x+u,y+u,s-2*u,s-2*u,on?'#567087':sel?'#716044':'#314556');
+ var size=round(s*.71),m=round((s-size)*.5);
+ g.drawImage(blockImage(b),round(x+m),round(y+m),size,size);
+ if(key){var z=clamp(s/38,1,1.42);type(data+1,x+u+1,y+u+1,z,snow,0,true);}
+}
+function barRow(x,y,s,num){for(var i=0;i<9;i++)blockSlot(x+i*s,y,s,bar[i],i===active,'slot',i,num);}
+function bag(){
+ var cols=sw<sh*.85?6:10,rows=cols===6?5:3;
+ var s=floor(min(68,(sw-30)/cols,(sh-16)/(rows+3.42))),bw=cols*s+20,bh=(rows+3.39)*s;
+ var r=panel(bw,bh,''),x=r[0]+10,y=r[1]+s*.94;
+ type('Inventory',x,r[1]+s*.37,s*.041,snow,0,true);
+ var last=cols-(cols*rows-29),n=nav?focus:hover,idx=n>=0&&n<29?n:catalog.indexOf(bar[active]);
+ type(tiles[catalog[idx]][3],x+cols*s-s*.95,r[1]+s*.39,s*.036,gold,2,true);
+ for(var i=0;i<29;i++){
+  var off=i>=cols*(rows-1)?(cols-last)*s*.5:0;
+  blockSlot(x+(i%cols)*s+off,y+floor(i/cols)*s,s,catalog[i],bar[active]===catalog[i],'block',i,false);
+ }
+ var bs=min(s*.89,cols*s/9);y+=s*rows;
+ type('Hotbar',sw/2,y+s*.21,s*.031,gray,1);
+ barRow((sw-9*bs)/2,y+s*.59,bs,true);
+ var help=nav&&padName?'LB/RB SLOT   A EQUIP   B CLOSE':shownTouch?'TAP SLOT THEN BLOCK':'CLICK TO EQUIP    1-9 ASSIGN    ESC CLOSE';
+ type(help,sw/2,r[1]+bh-.55*s,min(s*.034,(bw-24)/(help.length*6)),snow,1);
+ square('back',r[0]+bw-s*.84,r[1]+s*.17,s*.67,'close');
+}
+var fingers={},hold={},pad=[],keys={},drag=null,mouseDown=[false,false],joyId=null,aimId=null;
+function disc(id,sym,x,y,r,on){
+ var n=item(id,x-r,y-r,2*r,2*r);
+ g.globalAlpha=hold[id]||on?.94:.73;
+ box(x-r,y-r,2*r,2*r,ink);box(x-r+3,y-r+3,2*r-6,2*r-6,hold[id]||on?'#518a45':'#31495f');
+ g.globalAlpha=1;icon(sym,x,y,r*1.08,snow);
+}
+function touchUI(){
+ var s=clamp(min(sh,sw)*.145,40,74),r=s*.5;
+ joyR=clamp(min(sw,sh)*.144,41,85);joyX=joyR+max(20,sw*.047);joyY=sh-joyR- max(66,sh*.094);
+ g.globalAlpha=.48;g.fillStyle=ink;g.beginPath();g.arc(joyX,joyY,joyR,0,6.29);g.fill();g.strokeStyle=snow;g.lineWidth=3;g.stroke();
+ g.globalAlpha=.84;g.fillStyle=snow;g.beginPath();g.arc(joyX+joyDX*joyR*.65,joyY+joyDY*joyR*.65,joyR*.38,0,6.29);g.fill();g.globalAlpha=1;
+ var x=sw-s*.88-max(4,sw*.019),y=sh-max(76,sh*.1)-s*.3;
+ disc('jump','up',x,y,r*1.12);
+ disc('break','mine',x-s*1.28,y-s*.33,r);
+ disc('place','build',x,y-s*1.33,r);
+ if(fly)disc('down','down',x-s*1.28,y-s*1.5,r);
+ disc('fly','fly',s*.78,s*.81,r*.85,fly);
+}
+function hud(){
+ var size=clamp(min(sw,sh)*.073,38,58),x=sw-size-12;
+ square('pause',x,12,size,'pause');
+ if(canFull()&&!shownTouch)square('full',x-size-8,12,size,'expand');
+ var q=clamp(min(sw,sh)/320,1.35,2.2);
+ if(opts.fps){var left=shownTouch?round(clamp(min(sh,sw)*.145,40,74)*1.52):12;
+  box(left,12,50*q,16*q,'rgba(12,24,37,.76)');type((fps||'--')+' FPS',left+25*q,16+4*q-4,q,snow,1);}
+ if(showHint&&!shownTouch){
+  var z=min(q,sw/195);
+  type(padName&&nav?'X  Inventory   Start  Pause':'E  Inventory    Esc  Pause',15,opts.fps?25+16*q:19,z,snow,0,true);
+ }
+ if(fly&&!shownTouch)type('Flying',sw/2,21,q,gold,1,true);
+ var a=clamp(min(sw,sh)/312,1.3,3.5);
+ box(sw/2-5*a,sh/2-1.5*a,10*a,3*a,ink);box(sw/2-1.5*a,sh/2-5*a,3*a,10*a,ink);
+ box(sw/2-4*a,sh/2-.5*a,8*a,a,snow);box(sw/2-.5*a,sh/2-4*a,a,8*a,snow);
+ if(shownTouch)touchUI();
+ var s=floor(min(shownTouch?54:70,sw/(shownTouch?10.9:10),sh*(shownTouch?.124:.113)));
+ var x0=(sw-s*(shownTouch?10.18:9))/2,barY=sh-s-10;
+ barRow(x0,barY,s,!shownTouch);
+ if(shownTouch)square('inventory',x0+9.16*s,barY,s,'bag');
+ type(tiles[bar[active]][3],x0+4.5*s,barY-max(18,s*.41),min(2.5,s*.037),snow,1,true);
+}
+var showHint=true,uiScale=1;
+function drawUI(){
+ paint=false;items=[];g.clearRect(0,0,sw,sh);
+ if(mode==='title')titleScreen();
+ else if(mode==='play')hud();
+ else if(mode==='bag')bag();
+ else if(mode==='pause')dialog();
+ else if(mode==='settings')settings();
+ else if(mode==='map')mapUI();
+ else controls();
+ if(note&&noteEnd>time()){
+  var z=min(2,(sw-22)/(note.length*6+10)),w=(note.length*6+8)*z;
+  var y=mode==='play'?sh*.26:sh-22*z;
+  box((sw-w)/2,y,w,18*z,ink);type(note,sw*.5,y+5*z,z,gold,1);
+ }
+}
+function touchVisible(){return opts.touch===1||(!opts.touch&&touchMode);}
+function resize(){
+ sw=max(1,W.innerWidth||D.documentElement.clientWidth);sh=max(1,W.innerHeight||D.documentElement.clientHeight);
+ uiScale=min(1,1850/max(sw,sh));
+ ui.width=round(sw*uiScale);ui.height=round(sh*uiScale);g.setTransform(ui.width/sw,0,0,ui.height/sh,0,0);
+ g.imageSmoothingEnabled=false;g.mozImageSmoothingEnabled=false;g.webkitImageSmoothingEnabled=false;
+ shownTouch=touchVisible();worldDirty=paint=true;hover=-1;
+}
+function canFull(){var e=D.documentElement;return D.fullscreenEnabled!==false&&!!(e.requestFullscreen||e.webkitRequestFullscreen||e.mozRequestFullScreen||e.msRequestFullscreen);}
+function full(){
+ var el=D.documentElement,on=D.fullscreenElement||D.webkitFullscreenElement||D.mozFullScreenElement||D.msFullscreenElement,fn;
+ try{fn=on?(D.exitFullscreen||D.webkitExitFullscreen||D.mozCancelFullScreen||D.msExitFullscreen):(el.requestFullscreen||el.webkitRequestFullscreen||el.mozRequestFullScreen||el.msRequestFullscreen);
+ var res=fn.call(on?D:el);if(res&&res['catch'])res['catch'](function(){say('Fullscreen unavailable');});
+ }catch(e){say('Fullscreen unavailable');}
+}
+function locked(){return (D.pointerLockElement||D.mozPointerLockElement||D.webkitPointerLockElement)===ui;}
+function capture(){
+ if(shownTouch||locked()||mode!=='play'||!wantLock)return;
+ var f=ui.requestPointerLock||ui.mozRequestPointerLock||ui.webkitRequestPointerLock;
+ if(!f)return;
+ try{var result=f.call(ui);if(result&&result['catch'])result['catch'](function(){if(mode==='play')say('Drag or use arrows to look');});}catch(e){}
+}
+function unlock(){
+ var f=D.exitPointerLock||D.mozExitPointerLock||D.webkitExitPointerLock;
+ if(f&&locked())try{f.call(D);}catch(e){}
+}
+var hadLock=false,wantLock=true,padBlock=false,unlockTime=-2000;
+function lockChange(){
+ var old=hadLock;hadLock=locked();
+ if(hadLock&&mode!=='play')unlock();
+ if(old&&!hadLock&&mode==='play'&&wantLock&&!shownTouch){unlockTime=time();menu('pause');}
+}
+function clearInput(){
+ keys={};hold={};fingers={};joyDX=joyDY=0;joyId=aimId=null;jumpTime=0;drag=null;mouseDown=[false,false];padBlock=true;
+}
+function menu(to,gesture){
+ var old=mode;mode=to;note='';clearInput();hover=-1;focus=mode==='bag'?catalog.indexOf(bar[active]):0;
+ if(to==='controls'||to==='settings'){parent=old;page=shownTouch?2:padName&&nav?1:0;}
+ if(old==='play'||to==='title'){save();prefs();}
+ if(to==='play'){
+  ui.style.cursor='crosshair';if(gesture)capture();
+ }else{ui.style.cursor='default';unlock();}
+ if((to==='title'||parent==='title'&&(to==='settings'||to==='controls'))!==onTitle)worldDirty=true;
+ if(to==='play'||old==='title'||to==='title')worldDirty=true;
+ paint=true;drawUI();
+}
+function back(gesture){
+ if(mode==='map'){wizard=null;mode='controls';focus=0;hover=-1;paint=true;}
+ else if(mode==='settings'||mode==='controls')menu(parent);
+ else if(mode==='pause'||mode==='bag')menu('play',gesture);
+ else if(mode==='play')menu('pause');
+}
+function change(n,delta){
+ var r=settingRows[n],key=r[0],len=r[2].length;opts[key]=(opts[key]+len+delta)%len;
+ if(n<2)worldDirty=true;
+ shownTouch=touchVisible();paint=true;prefs();
+}
+function select(n){active=(n+9)%9;paint=true;worldDirty=true;}
+function toggleFly(){fly=!fly;vy=0;paint=true;}
+function act(r,gesture){
+ if(!r)return;
+ var id=r.id;
+ if(id==='start')menu('play',gesture);
+ else if(id==='back')back(gesture);
+ else if(id==='title'&&dirty&&!storage){menu('title');say('Not saved. Export in Settings');}
+ else if(id==='title'||id==='pause'||id==='settings'||id==='controls')menu(id);
+ else if(id==='inventory')menu('bag');
+ else if(id==='block'){bar[active]=catalog[r.data];prefs();menu('play',gesture);}
+ else if(id==='slot'){select(r.data);}
+ else if(id==='full')full();
+ else if(id==='fly')toggleFly();
+ else if(id==='opt')change(r.data,1);
+ else if(id==='map'){
+  if(!padName){say(pads?'Press a controller button first':'Gamepad API unavailable');return;}
+  if(padMap&&padMap.id===padName){padMap=null;store('mapping','null');say('Controller reset');return;}
+  wizard={at:-1,start:time(),list:[],zero:[],ready:false};mode='map';focus=0;hover=-1;paint=true;
+ }
+ else if(id==='skip'){if(wizard&&wizard.at>=0)advanceMap(null);}
+ else if(id==='import'){if(W.FileReader)file.click();else say('File loading unsupported');}
+ else if(id==='export')exportWorld();
+ else if(id.indexOf('tab')===0){page=+id.charAt(3);paint=true;}
+}
+function navigate(dx,dy){
+ if(!items.length||mode==='play')return;
+ nav=true;paint=true;var cur=items[focus]||items[0],best=1e10,which=-1;
+ for(var i=0;i<items.length;i++){
+  var r=items[i],ax=r.x+r.w/2-cur.x-cur.w/2,ay=r.y+r.h/2-cur.y-cur.h/2;
+  var forward=dx*ax+dy*ay,side=abs(dx*ay-dy*ax);
+  if(forward>2&&forward+side*2<best){best=forward+side*2;which=i;}
+ }
+ if(which>=0)focus=which;else focus=(focus+(dx+dy>0?1:-1)+items.length)%items.length;
+}
+function on(el,name,fn){el.addEventListener(name,fn,false);}
+function cancel(e){if(e.cancelable!==false)e.preventDefault();}
+function keydown(e){
+ var k=e.which||e.keyCode;
+ if(e.metaKey||e.altKey||e.ctrlKey&&k!==17&&k!==87&&k!==65&&k!==83&&k!==68&&k!==32)return;
+ if(e.ctrlKey&&mode==='play')cancel(e);
+ if(k===9||k===32||k>=37&&k<=40||k>=113&&k<=115||k===27)cancel(e);
+ if(keys[k]||e.repeat)return;
+ keys[k]=true;
+ if(k===27&&time()-unlockTime<180)return;
+ if(k===27||k===80&&mode==='play'){back(true);return;}
+ if(mode==='play'){
+  if(k===32)jumpTime=time()+125;
+  else if(k===69||k===9||k===66)menu('bag');
+  else if(k===70)toggleFly();
+  else if(k===82){home();paint=true;}
+  else if(k===72){showHint=!showHint;paint=true;}
+  else if(k===77){wantLock=!wantLock;if(wantLock)capture();else unlock();}
+  else if(k===88||k===67)edit(k===67);
+  else if(k>=49&&k<=57)select(k-49);
+  else if(k===113||k===114||k===115){var n=k===113?0:k===114?3:1;change(n,1);say(settingRows[n][1]+' '+settingRows[n][2][opts[settingRows[n][0]]]);}
+  return;
+ }
+ if(mode==='bag'){
+  if(k===69||k===9||k===66){menu('play',true);return;}
+  if(k>=49&&k<=57){
+   var m=nav?focus:hover;select(k-49);
+   if(m>=0&&m<29)bar[active]=catalog[m];prefs();return;
+  }
+ }
+ if(k===13||k===32){nav=true;act(items[focus],true);}
+ else if(k===9){nav=true;focus=(focus+1)%items.length;paint=true;}
+ else if(k>=37&&k<=40)navigate((k===39)-(k===37),(k===40)-(k===38));
+ else if(mode==='pause'&&k===81)menu('title');
+}
+on(W,'keydown',keydown);on(W,'keyup',function(e){keys[e.which||e.keyCode]=false;});
+var lastTouch=-5000;
+function mouseActive(){
+ if(time()-lastTouch<750)return false;
+ if(touchMode||nav){nav=false;touchMode=false;shownTouch=touchVisible();paint=true;}
+ return true;
+}
+on(ui,'contextmenu',cancel);
+on(ui,'mousedown',function(e){
+ if(!mouseActive())return;cancel(e);var r=locked()?null:items[at(e.clientX,e.clientY)];
+ if(mode!=='play'||r){if(e.button===0)act(r,true);return;}
+ if(e.button!==0&&e.button!==2)return;
+ if(!locked()&&e.button===0){
+  drag={x:e.clientX,y:e.clientY,d:0};
+  if(wantLock&&!shownTouch)capture();
+ }else{mouseDown[e.button===0?0:1]=true;edit(e.button===2);}
+});
+on(W,'mouseup',function(e){
+ if(e.button===0&&drag&&mode==='play'&&drag.d<5&&!locked())edit(false);
+ drag=null;mouseDown[e.button===0?0:1]=false;
+});
+on(W,'mousemove',function(e){
+ if(!mouseActive())return;
+ if(mode==='play'&&(locked()||drag)){
+  var dx=e.movementX||e.mozMovementX||e.webkitMovementX||0,dy=e.movementY||e.mozMovementY||e.webkitMovementY||0;
+  if(!locked()&&drag){dx=e.clientX-drag.x;dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;drag.d+=abs(dx)+abs(dy);}
+  if(abs(dx)<350&&abs(dy)<350)look(dx*sensitivity(),-dy*sensitivity());
+  return;
+ }
+ var n=at(e.clientX,e.clientY);
+ if(n!==hover){hover=n;paint=true;ui.style.cursor=n>=0?'pointer':mode==='play'?'crosshair':'default';}
+});
+on(D,'pointerlockchange',lockChange);on(D,'mozpointerlockchange',lockChange);on(D,'webkitpointerlockchange',lockChange);
+on(D,'pointerlockerror',function(){if(mode==='play')say('Drag or use arrows to look');});
+function sensitivity(){return [.00165,.00275,.0041,.0057][opts.sense];}
+function moveStick(x,y){
+ var a=(x-joyX)/joyR,b=(y-joyY)/joyR,len=max(1,sqrt(a*a+b*b));
+ joyDX=a/len;joyDY=b/len;paint=true;
+}
+function touches(e){
+ cancel(e);lastTouch=time();nav=false;
+ if(!touchMode){touchMode=true;shownTouch=touchVisible();paint=true;drawUI();if(locked())unlock();}
+ for(var i=0;i<e.changedTouches.length;i++){
+  var t=e.changedTouches[i],id=t.identifier,x=t.clientX,y=t.clientY,n=at(x,y),r=items[n],f=fingers[id];
+  if(e.type==='touchstart'){
+   f=fingers[id]={x:x,y:y,r:r,type:'tap'};
+   if(mode==='play'){
+    if(r){
+     if(r.id==='jump'||r.id==='break'||r.id==='place'||r.id==='down'){
+      f.type=r.id;hold[f.type]=(hold[f.type]||0)+1;paint=true;
+      if(f.type==='jump')jumpTime=time()+140;
+      if(f.type==='break'||f.type==='place')edit(f.type==='place');
+     }
+    }else if(x<sw*.39&&y>sh*.32&&joyId===null&&shownTouch){
+     f.type='joy';joyId=id;moveStick(x,y);
+    }else if(aimId===null){f.type='aim';aimId=id;}
+   }else{hover=n;paint=true;}
+  }else if(f&&e.type==='touchmove'){
+   if(f.type==='joy')moveStick(x,y);
+   else if(f.type==='aim'){
+    var mult=sensitivity()*clamp(920/min(sw,sh),1,2.35);
+    look((x-f.x)*mult,(f.y-y)*mult);
+   }
+   f.x=x;f.y=y;
+  }else if(f){
+   delete fingers[id];
+   if(f.type==='joy'){joyId=null;joyDX=joyDY=0;}
+   else if(f.type==='aim')aimId=null;
+   else if(f.type==='tap'&&e.type==='touchend'&&r&&f.r&&r.id===f.r.id&&r.data===f.r.data)act(r,false);
+   else if(hold[f.type])hold[f.type]--;
+   hover=-1;paint=true;
+  }
+ }
+}
+var touchEvents=['touchstart','touchmove','touchend','touchcancel'];
+for(i=0;i<4;i++)on(ui,touchEvents[i],touches);
+if(W.PointerEvent&&!('ontouchstart' in W)){
+ var ptrNames=['pointerdown','pointermove','pointerup','pointercancel'];
+ for(i=0;i<4;i++)(function(t){
+  on(ui,ptrNames[t],function(e){if(e.pointerType==='mouse')return;cancel(e);
+   if(!t&&ui.setPointerCapture)try{ui.setPointerCapture(e.pointerId);}catch(err){}
+   touches({type:touchEvents[t],cancelable:false,changedTouches:[{identifier:e.pointerId,clientX:e.clientX,clientY:e.clientY}]});
+  });
+ })(i);
+}
+var pads=W.navigator.getGamepads||W.navigator.webkitGetGamepads||W.navigator.mozGetGamepads;
+var analog=[0,0,0,0],prev=[],whichPad=-1,repeatAt=0,repeatDir=0;
+function stick(a){return abs(a)<.17?0:clamp((abs(a)-.17)/.83,0,1)*(a<0?-1:1);}
+function pushed(p,i){var b=p.buttons[i];return !!b&&(typeof b==='number'?b>.4:b.pressed||b.value>.4);}
+function pressedPad(n){return pad[n]&&!prev[n];}
+// Optional calibration for pads without a standard browser mapping.
+var padMap=null,wizard=null;
+var steps=['Move left stick right','Move left stick down','Move right stick right','Move right stick down',
+ 'Jump / Confirm','Descend / Back','Inventory','Toggle flight','Previous slot','Next slot','Place','Break','Pause','Sprint'];
+var mappedButtons=[0,1,2,3,4,5,6,7,9,10];
+function mapUI(){
+ var h=min(400,sh*.9),w=min(520,sw*.93),r=panel(w,h,'Map controller'),x=r[0]+w*.05,y=r[1],z=min(w/174,h/104);
+ type(wizard.at<0?'Release all controls':(wizard.at+1)+' / '+steps.length,sw/2,y+.27*h,z,gray,1);
+ type(wizard.at<0?'Center both sticks':steps[wizard.at],sw/2,y+.42*h,z*1.13,gold,1,true);
+ type(wizard.at<4?'Move one axis at a time':'Press a button or trigger',sw/2,y+.56*h,z*.84,snow,1);
+ button('skip','Skip',x,y+.74*h,w*.426,h*.17,false);
+ button('back','Cancel',x+w*.47,y+.74*h,w*.43,h*.17,false);
+}
+function advanceMap(binding){
+ if(!wizard)return;
+ if(wizard.at>=0)wizard.list[wizard.at]=binding;
+ wizard.at++;wizard.ready=false;paint=true;
+ if(wizard.at>=steps.length){
+  padMap={id:padName,list:wizard.list};
+  store('mapping',JSON.stringify(padMap));wizard=null;mode='controls';focus=0;prev=[];for(var i=0;i<17;i++)prev[i]=true;padBlock=true;say('Controller mapped');
+ }
+}
+function calibrate(p,now){
+ var i,a;
+ if(wizard.at===-1){
+  if(now<wizard.start+550)return;
+  for(i=0;i<p.buttons.length;i++)if(pushed(p,i))return;
+  for(i=0;i<p.axes.length;i++)wizard.zero[i]=p.axes[i];
+  advanceMap(null);return;
+ }
+ var b=null;
+ for(i=0;i<p.axes.length;i++){
+  a=p.axes[i]-wizard.zero[i];
+  if(abs(a)>.62)b=[1,i,a<0?-1:1,wizard.zero[i]];
+ }
+ for(i=0;i<p.buttons.length;i++)if(pushed(p,i)){b=[0,i,1,0];break;}
+ if(!b)wizard.ready=true;
+ else if(wizard.ready&&(wizard.at>=4||b[0]))advanceMap(b);
+}
+function applyMapping(p){
+ if(!padMap||padMap.id!==padName||!padMap.list)return;
+ for(var i=0;i<steps.length;i++){
+  var v=padMap.list[i];if(!v)continue;
+  var amount=v[0]?((p.axes[v[1]]||0)-v[3])*v[2]:pushed(p,v[1])?1:0;
+  if(i<4)analog[i]=stick(amount);else pad[mappedButtons[i-4]]=amount>.52;
+ }
+}
+function pollPad(now){
+ if(!pads)return;
+ var list,p=null,i,j;
+ try{list=pads.call(W.navigator);}catch(e){return;}
+ if(!list)return;
+ for(i=0;i<list.length;i++)if(list[i]&&list[i].connected!==false){
+  var q=list[i],used=false;
+  for(j=0;j<q.buttons.length;j++)if(pushed(q,j)){used=true;break;}
+  if(!used)for(j=0;j<min(q.axes.length,2);j++)if(abs(q.axes[j])>.3)used=true;
+  if(!p||q.index===whichPad||used)p=q;
+  if(used)break;
+ }
+ if(!p){
+  if(whichPad!==-1){
+   whichPad=-1;padName='';analog=[0,0,0,0];pad=[];prev=[];paint=true;
+   if(mode==='map')back(false);
+   if(mode==='play')menu('pause');
+  }return;
+ }
+ if(whichPad!==p.index){whichPad=p.index;padName=p.id||'Gamepad';paint=true;prev=[];}
+ if(wizard){calibrate(p,now);return;}
+ var rawMap=p.mapping!=='standard'&&p.axes.length>=6;
+ analog[0]=stick(p.axes[0]||0);analog[1]=stick(p.axes[1]||0);
+ analog[2]=stick(p.axes[rawMap?3:2]||0);analog[3]=stick(p.axes[rawMap?4:3]||0);
+ for(i=0;i<17;i++)pad[i]=pushed(p,i);
+ if(rawMap){
+  pad[6]=p.axes[2]>.5;pad[7]=p.axes[5]>.5;pad[9]=pushed(p,7)||pushed(p,9);
+  if(p.axes.length>=8){pad[12]=p.axes[7]<-.5;pad[13]=p.axes[7]>.5;pad[14]=p.axes[6]<-.5;pad[15]=p.axes[6]>.5;}
+ }
+ applyMapping(p);
+ var dx=(pad[15]||analog[0]>.55?1:0)-(pad[14]||analog[0]<-.55?1:0);
+ var dy=(pad[13]||analog[1]>.55?1:0)-(pad[12]||analog[1]<-.55?1:0);
+ var dir=dx+dy*3,action=false;
+ for(i=0;i<17;i++)if(pressedPad(i))action=true;
+ if(action||dir||abs(analog[2])>.25||abs(analog[3])>.25){
+  if(!nav||touchMode){nav=true;touchMode=false;shownTouch=touchVisible();hover=-1;paint=true;}
+ }
+ if(!pad[6]&&!pad[7]&&!pad[0])padBlock=false;
+ if(mode==='play'){
+  if(pressedPad(9))menu('pause');
+  else if(pressedPad(2))menu('bag');
+  else{
+   if(pressedPad(3))toggleFly();
+   if(pressedPad(0))jumpTime=now+125;
+   if(pressedPad(4)||pressedPad(14))select(active-1);
+   if(pressedPad(5)||pressedPad(15))select(active+1);
+   if(pressedPad(7)||pressedPad(6))edit(!!pad[6]);
+   if(pressedPad(8))home();
+  }
+ }else if(pressedPad(1)||pressedPad(9)&&mode!=='title'||mode==='bag'&&pressedPad(2))back(false);
+ else if(pressedPad(0)||pressedPad(9)&&mode==='title')act(items[focus],false);
+ else if(mode==='bag'&&(pressedPad(4)||pressedPad(5)))select(active+(pad[4]?-1:1));
+ else if(dir&&(dir!==repeatDir||now>=repeatAt)){
+  navigate(dx,dx?0:dy);repeatAt=now+(repeatDir===dir?145:360);
+ }
+ repeatDir=dir;
+ for(i=0;i<17;i++)prev[i]=pad[i];
+}
+var jumpTime=0;
+function simulate(now,dt){
+ var turn=sensitivity()/.00275;
+ look(((keys[39]?1:0)-(keys[37]?1:0)+analog[2]*1.26)*dt*2*turn,
+      ((keys[38]?1:0)-(keys[40]?1:0)-analog[3]*1.26)*dt*1.75*turn);
+ var a=(keys[87]?1:0)-(keys[83]?1:0)-joyDY-analog[1],b=(keys[68]?1:0)-(keys[65]?1:0)+joyDX+analog[0];
+ var sprint=keys[81]||keys[17]||pad[10]||joyDY<-.87,up=!!(keys[32]||hold.jump||(!padBlock&&pad[0])||now<jumpTime),down=!!(keys[16]||hold.down||pad[1]);
+ var len=max(1,sqrt(a*a+b*b)),steps=max(1,M.ceil(dt/.016)),part=dt/steps,dx=(a*sin(yaw)+b*cos(yaw))/len,dz=(b*sin(yaw)-a*cos(yaw))/len;
+ for(var i=0;i<steps;i++){
+  var wet=get(px|0,(py+.3)|0,pz|0)===28;
+  var step=(fly?9:wet?3:5)*(sprint?1.65:1)*part;
+  move(0,step*dx);move(2,step*dz);
+  if(fly)vy=(up-down)*7;
+  else if(wet)vy=up?4:max(-2,vy-10*part);
+  else if(grounded&&up){vy=8.4;jumpTime=0;}
+  else vy=max(-24,vy-25*part);
+  grounded=false;
+  if(vy&&!move(1,vy*part)){grounded=vy<0;vy=0;}
+ }
+ if(now>=nextEdit){
+  if(mouseDown[0]||keys[88]||hold['break']||!padBlock&&pad[7])edit(false);
+  else if(mouseDown[1]||keys[67]||hold.place||!padBlock&&pad[6])edit(true);
+ }
+}
+var last=0,deadline=0,avg=0,samples=0,onTitle=true,stillAt=0;
+var nextFrame=W.requestAnimationFrame||W.webkitRequestAnimationFrame||W.mozRequestAnimationFrame||function(fn){return setTimeout(fn,16);};
+function frame(){
+ var now=time(),cap=[20,30,60,0][opts.cap],interval=cap?1000/cap:0;
+ if(!D.hidden&&(!D.hasFocus||D.hasFocus()))pollPad(now);
+ if(note&&now>noteEnd){note='';paint=true;}
+ if(dirty&&now>=saveAt)save();
+ var due=mode==='play'&&now>=deadline-1;
+ if(due){
+  var dt=last?min(.105,(now-last)/1000):.016;
+  last=now;deadline=max(now+interval*.55,deadline+interval);
+  if(interval&&deadline>now+interval)deadline=now+interval;
+  simulate(now,dt);fpsCount++;
+  if(now-fpsStart>550){fps=round(fpsCount*1000/(now-fpsStart));fpsStart=now;fpsCount=0;if(opts.fps)paint=true;}
+ }else if(mode!=='play'){last=deadline=0;fpsStart=now;fpsCount=0;}
+ // One sharper still after motion stops. Do not repeat it or use it
+ // to measure motion performance. Skip it on the lowest automatic setting.
+ if(!worldDirty&&due&&stillAt&&now>stillAt){
+  stillAt=0;
+  if(!opts.quality&&autoSize>=114&&autoSize<305){
+   var savedSize=autoSize;
+   autoSize=min(320,round(autoSize*1.48));drawWorld(false);autoSize=savedSize;
+  }
+ }
+ if(worldDirty&&(due||mode!=='play')){
+  stillAt=mode==='play'?now+480:0;
+  onTitle=mode==='title'||(mode==='settings'||mode==='controls')&&parent==='title';
+  var start=time();drawWorld(onTitle);
+  if(onTitle&&!samples){
+   // A first-frame cost estimate keeps slower interpreters responsive.
+   var titleCost=time()-start;
+   autoSize=clamp(round(sqrt(rw*rh*13/max(1,titleCost)/1.75)),80,218);
+  }
+  if(!opts.quality&&mode==='play'){
+   var ms=time()-start,budget=cap?1000/cap:16.7;
+   avg=samples?.8*avg+.2*ms:ms;samples++;
+   if(ms>budget*1.55&&autoSize>80){
+    autoSize=max(80,round(autoSize*sqrt(budget*.67/ms)));samples=0;
+   }else if(samples>=6&&avg>budget*.82&&autoSize>80){autoSize=max(80,round(autoSize*.83));samples=0;}
+   else if(samples>=26&&avg<budget*.48&&autoSize<340){autoSize=min(340,round(autoSize*1.13));samples=0;}
+  }
+ }
+ if(paint)drawUI();
+ if(mode!=='play')setTimeout(function(){nextFrame.call(W,frame);},25);else nextFrame.call(W,frame);
+}
+function blur(){
+ clearInput();if(mode==='play')menu('pause');if(dirty)save();prefs();
+}
+on(W,'blur',blur);on(W,'pagehide',blur);on(D,'visibilitychange',function(){if(D.hidden)blur();});
+on(W,'resize',resize);on(W,'orientationchange',function(){setTimeout(resize,180);});
+try{padMap=JSON.parse(read('mapping'));}catch(ignore){}
+loadPrefs();if(!restore())generate();heights();home();
+touchMode=!!(W.matchMedia&&W.matchMedia('(pointer: coarse)').matches);
+resize();msg.style.display='none';drawUI();frame();
+})();
+
+</script></body></html>
